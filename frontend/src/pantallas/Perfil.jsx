@@ -9,7 +9,7 @@ const AVISOS = [
   ['promociones', 'Novedades y promociones', 'Lanzamientos y puntos dobles.']
 ];
 
-export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abrirHoja, tema, alCerrarSesion }) {
+export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abrirHoja, tema, alCerrarSesion, escritorio = false }) {
   const [f, setF] = useState({});
   const [msg, setMsg] = useState({ tipo: 'err', texto: '' });
   const [guardando, setGuardando] = useState(false);
@@ -58,7 +58,9 @@ export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abr
 
   return (
     <div className={'prof' + (abierto ? ' on' : '')} aria-hidden={!abierto}>
-      <div className="pfh"><button className="icb" type="button" onClick={alCerrar} aria-label="Volver"><Icono n="back" /></button><b>Perfil y configuración</b></div>
+      {escritorio
+        ? <div className="pfh"><b>Configuración</b><button className="icb" type="button" onClick={alCerrar} aria-label="Cerrar"><Icono n="x" /></button></div>
+        : <div className="pfh"><button className="icb" type="button" onClick={alCerrar} aria-label="Volver"><Icono n="back" /></button><b>Perfil y configuración</b></div>}
       <div className="pfw">
       <div className="c pfc">
         <span className="big">{(cliente.nombre[0] || '?').toUpperCase()}</span>

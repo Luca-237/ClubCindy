@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 
+/** true mientras se cumpla la media query (ej. '(min-width: 1000px)'). */
+export function useMedia(consulta) {
+  const [si, setSi] = useState(() => matchMedia(consulta).matches);
+  useEffect(() => {
+    const m = matchMedia(consulta), f = () => setSi(m.matches);
+    f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f);
+  }, [consulta]);
+  return si;
+}
+
 // Tema claro / oscuro / automatico, con fundido de 0,4 s. Se recuerda en este navegador.
 const CLAVE = 'club-tema';
 const delSistema = () => matchMedia('(prefers-color-scheme: dark)').matches;

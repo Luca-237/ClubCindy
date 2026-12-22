@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Carril, Navegacion } from './componentes/Carril.jsx';
+import { Carril, Largo, Navegacion } from './componentes/Carril.jsx';
 import { Hoja, Icono } from './componentes/basicos.jsx';
-import { useTema } from './componentes/tema.js';
+import { useTema, useMedia } from './componentes/tema.js';
 import { Acceso } from './pantallas/Registro.jsx';
 import { Inicio, FilasMovimientos } from './pantallas/Inicio.jsx';
 import { Premios, CodigoCanje } from './pantallas/Premios.jsx';
@@ -20,6 +20,8 @@ const PAGINAS = ['inicio', 'premios'];
  */
 export function App({ club, identidad, modoDev }) {
   const tema = useTema();
+  // En computadora no hay arrastre: todo va en una pagina larga con scroll vertical.
+  const escritorio = useMedia('(min-width: 1000px)');
   const carril = useRef(null);
   const [estado, setEstado] = useState('cargando'); // cargando | acceso | listo | error
   const [r, setR] = useState(null);
@@ -45,6 +47,13 @@ export function App({ club, identidad, modoDev }) {
   useEffect(() => { cargar(); }, [cargar]);
 
   const cerrarHoja = () => setHoja(null);
+  // En computadora la configuracion se cierra con Escape (si no hay una ventana abierta encima).
+  useEffect(() => {
+    if (!perfil || !escritorio || hoja) return;
+    const tecla = e => { if (e.key === 'Escape') setPerfil(false); };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [perfil, escritorio, hoja]);
   const abrirHoja = (tipo, dato) => setHoja({ tipo, dato });
 
   function ir(destino) {
@@ -89,27 +98,30 @@ export function App({ club, identidad, modoDev }) {
   if (estado === 'acceso') return <div className="app"><Acceso alRegistrar={async d => { await club.registrar(d); await entrar(); }} alIngresar={async d => { await club.ingresar(d); await entrar(); }} /></div>;
 
   const { saldo } = r;
+  const Vista = escritorio ? Largo : Carril;
   const premioSorteo = r.sorteo;
 
   return (
     <div className="app">
       {aviso && <div className="aviso" role="alert" onClick={() => setAviso('')}>{aviso}</div>}
-      <Carril
+      <Vista
+        key={escritorio ? 'largo' : 'carril'}
         ref={carril}
         alCambiar={alCambiarPagina}
-        paginas={<>
-          <div className="pane"><Inicio r={r} ir={ir} abrirHoja={abrirHoja} abrirPerfil={() => setPerfil(true)} tema={tema} /></div>
-          <div className="pane">{codigoAbierto
-            ? <CodigoCanje codigo={codigoAbierto} alVolver={() => setCodigoAbierto(null)} />
-            : <Premios saldo={saldo} premios={premios} alElegir={p => abrirHoja('confirmar', p)} />}</div>
-        </>}
+        paginas={[
+          <Inicio key="i" r={r} ir={ir} abrirHoja={abrirHoja} abrirPerfil={() => setPerfil(true)} tema={tema} escritorio={escritorio} />,
+          codigoAbierto
+            ? <CodigoCanje key="c" codigo={codigoAbierto} alVolver={() => setCodigoAbierto(null)} />
+            : <Premios key="p" saldo={saldo} premios={premios} alElegir={p => abrirHoja('confirmar', p)} />
+        ]}
         barra={<Navegacion actual={camara ? 'escaner' : pagina} alTocar={ir} />}
       />
 
       <Escaner abierta={camara} modoDev={modoDev} resultado={resultado} alLeer={alLeer}
         alCerrar={() => setCamara(false)} alOtra={() => setResultado(null)} alInicio={() => { setCamara(false); ir('inicio'); }} />
 
-      <Perfil abierto={perfil} cliente={r.cliente} saldo={saldo} club={club} tema={tema}
+      {escritorio && <div className={'prof-bk' + (perfil ? ' on' : '')} onClick={() => setPerfil(false)} aria-hidden="true" />}
+      <Perfil abierto={perfil} cliente={r.cliente} saldo={saldo} club={club} tema={tema} escritorio={escritorio}
         alCambiar={c => setR(x => ({ ...x, cliente: c }))} alCerrar={() => setPerfil(false)} abrirHoja={abrirHoja} alCerrarSesion={cerrarSesion} />
 
       <Hoja abierta={hoja?.tipo === 'confirmar'} titulo={hoja?.dato ? 'Canjear ' + hoja.dato.nombre : ''} subtitulo={hoja?.dato ? `Usás ${hoja.dato.puntos} de tus ${saldo} puntos.` : ''} alCerrar={cerrarHoja}>

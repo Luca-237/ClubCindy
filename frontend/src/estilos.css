@@ -311,3 +311,104 @@ body{background:light-dark(#d9d9d9,#000)}
   .news article{flex:0 0 calc(50% - 4px);height:204px;padding:20px}
   .news h3{font-size:22px}
 }
+
+/* ---- computadora: una sola pagina larga (tipo tablero), sin arrastres ---- */
+.largo{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scroll-behavior:auto}
+@media (min-width:1000px){
+  .seccion:last-child{padding-bottom:120px}
+  .seccion+.seccion{margin-top:12px;border-top:1px solid var(--al)}
+  .seccion .ph{padding-top:32px}
+  /* novedades: las tres a la vista, en grilla; sin carrusel ni puntitos */
+  .largo .news{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;overflow:visible}
+  .largo .news article{flex:none;height:204px}
+  .largo .dots{display:none}
+  .largo .newsw{margin-bottom:16px}
+  /* codigo de canje dentro de la pagina */
+  .largo .hd2{max-width:1100px;margin:24px auto 0;border-radius:12px;padding:10px 8px}
+  .largo .codw{margin-top:16px!important}
+}
+
+/* ---- computadora: todo mas grande, usando el ancho de la pantalla ----
+   Los tamaños crecen con el ancho (clamp con vw): en 1280 px ya se ven grandes y en 1920 px no queda aire de sobra. */
+@media (min-width:1000px){
+  .largo{--ancho:min(1500px,92vw);font-size:clamp(15px,1.15vw,18px)}
+  .largo .hdi,.largo .ini,.largo .pw{max-width:var(--ancho)}
+  .largo .ini{padding:0;grid-template-columns:minmax(400px,36%) minmax(0,1fr);column-gap:clamp(20px,1.8vw,32px)}
+  .largo .ini .c,.largo .pw .c{margin-bottom:clamp(16px,1.4vw,24px)}
+  /* encabezado */
+  .largo .hd{padding:clamp(26px,2.2vw,40px) 0 clamp(90px,7vw,120px)}
+  .largo .hi .hl{font-size:clamp(30px,2.6vw,44px)}
+  .largo .hi small{font-size:clamp(15px,1.2vw,19px)}
+  .largo .av{width:clamp(40px,3.2vw,54px);height:clamp(40px,3.2vw,54px);font-size:clamp(17px,1.4vw,22px)}
+  .largo .hd .icb{width:52px;height:52px}
+  .largo .hd .ic{width:28px;height:28px}
+  .largo .ini>.bal,.largo .ini>.newsw{margin-top:calc(-1 * clamp(66px,5vw,90px))}
+  /* puntos */
+  .largo .bal .in{padding:clamp(18px,1.6vw,28px)}
+  .largo .bal small{font-size:1em}
+  .largo .num{font-size:clamp(44px,4vw,68px);margin:4px 0 16px}
+  .largo .num span{font-size:.4em}
+  .largo .meter{height:9px;border-radius:5px}
+  .largo .bal p{font-size:.95em;margin-top:12px}
+  .largo .lnk{font-size:1em;padding:clamp(14px,1.2vw,20px) clamp(18px,1.6vw,28px)}
+  .largo .lnk .ic{width:22px;height:22px}
+  /* botones redondos */
+  .largo .acts{gap:8px;padding:6px 0 clamp(18px,1.6vw,28px)}
+  .largo .act{font-size:.9em;gap:10px}
+  .largo .act i{width:clamp(64px,5.2vw,88px);height:clamp(64px,5.2vw,88px)}
+  .largo .act .ic{width:clamp(26px,2vw,34px);height:clamp(26px,2vw,34px)}
+  /* novedades */
+  .largo .news{gap:clamp(12px,1.2vw,20px)}
+  .largo .news article{height:clamp(220px,17vw,320px);padding:clamp(20px,1.8vw,32px);border-radius:14px}
+  .largo .news h3{font-size:clamp(22px,1.9vw,32px)}
+  .largo .news p{font-size:.95em;margin-top:6px}
+  /* sorteo */
+  .largo .rfh{padding:clamp(18px,1.6vw,26px) clamp(18px,1.6vw,26px) 0;gap:16px}
+  .largo .rfh b{font-size:1.1em}.largo .rfh small{font-size:.9em}
+  .largo .rfd{margin:16px clamp(18px,1.6vw,26px) 12px;font-size:1em}
+  .largo .cd{padding:0 clamp(18px,1.6vw,26px);gap:10px}
+  .largo .cd div{padding:12px 0 10px;border-radius:10px}
+  .largo .cd b{font-size:clamp(26px,2.4vw,40px)}
+  .largo .cd span{font-size:.8em}
+  .largo .rfn{padding:16px clamp(18px,1.6vw,26px);font-size:.9em}
+  .largo .ci{width:clamp(40px,3.2vw,52px);height:clamp(40px,3.2vw,52px)}
+  .largo .ci .ic{width:clamp(20px,1.6vw,26px);height:clamp(20px,1.6vw,26px)}
+  /* actividad */
+  .largo .sec{padding:clamp(14px,1.2vw,22px) clamp(10px,1vw,18px) 4px clamp(18px,1.6vw,26px)}
+  .largo .sec h3{font-size:1.2em}
+  .largo .sec button{font-size:1em}
+  .largo .it{padding:clamp(12px,1.1vw,18px) clamp(18px,1.6vw,26px);gap:16px}
+  .largo .it b{font-size:1em}.largo .it small{font-size:.88em}
+  .largo .actv .note{padding:0 clamp(18px,1.6vw,26px) 20px!important;font-size:.95em}
+  .largo .nota{font-size:.9em}
+  /* premios */
+  .largo .ph h2{font-size:clamp(28px,2.4vw,40px)}
+  .largo .chip{font-size:.9em;padding:6px 14px}
+  .largo .pgrid{grid-template-columns:repeat(auto-fill,minmax(clamp(300px,24vw,420px),1fr));gap:clamp(16px,1.4vw,24px)}
+  .largo .rw{padding:clamp(18px,1.6vw,26px);gap:18px}
+  .largo .rw .ci{width:clamp(52px,4.2vw,68px);height:clamp(52px,4.2vw,68px);border-radius:14px}
+  .largo .rw .ci .ic{width:clamp(24px,2vw,32px);height:clamp(24px,2vw,32px)}
+  .largo .rw b{font-size:1.1em}.largo .rw small{font-size:.9em}
+  .largo .pt{font-size:1.05em}
+  .largo .mm{height:6px;border-radius:3px;margin:10px 0 6px}
+  /* barra flotante un poco mas grande */
+  .nav{width:min(520px,calc(100% - 32px))}
+}
+@media (min-width:1000px){
+  /* tres columnas: cuenta a la izquierda; novedades arriba a la derecha y, debajo, sorteo y actividad lado a lado */
+  .largo .ini{grid-template-columns:minmax(360px,32%) minmax(0,1fr) minmax(0,1fr);
+    grid-template-areas:"bal news news" "acts rf actv" "nota rf actv"}
+  .largo .ini>.rf,.largo .ini>.actv{align-self:start}
+}
+
+/* ---- computadora: la configuracion se abre desde la ruedita, como panel a la derecha ---- */
+.prof-bk{display:none}
+@media (min-width:1000px){
+  .prof-bk{display:block;position:absolute;inset:0;z-index:4;background:rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .25s}
+  .prof-bk.on{opacity:1;pointer-events:auto}
+  .prof{left:auto;right:0;width:min(560px,100%);z-index:4;transform:translateX(100%);box-shadow:-12px 0 32px rgba(0,0,0,.18)}
+  .prof .pfh{padding:16px 12px 56px 24px;justify-content:space-between}
+  .prof .pfw{max-width:none}
+  .largo .hd .engr .ic{transition:transform .4s ease-in-out}
+  .largo .hd .engr:hover .ic{transform:rotate(60deg)}
+}

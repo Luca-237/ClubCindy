@@ -55,7 +55,7 @@ El cliente se suma con nombre, celular y una contraseña (sin reglas de formato:
 
 ## Pantallas
 
-La app se adapta al ancho: en el celular es como el prototipo; desde 768 px la barra de navegacion flota abajo al centro y las hojas pasan a ser ventanas; desde 1000 px el inicio se arma en dos columnas (referencia: la web de We! Soft).
+La app se adapta al ancho: en el celular es como el prototipo; desde 768 px la barra de navegacion flota abajo al centro y las hojas pasan a ser ventanas; desde 1000 px (computadora) no hay arrastre: todo es una sola pagina con scroll vertical (inicio en dos columnas, las novedades en grilla y los premios debajo) y la barra lleva a cada seccion (referencia: la web de We! Soft). La pieza `Largo` (computadora) y `Carril` (celular y tableta) tienen la misma interfaz, asi que las pantallas no cambian.
 
 ## Pendiente
 
