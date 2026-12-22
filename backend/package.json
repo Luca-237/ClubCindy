@@ -4,11 +4,15 @@
   "private": true,
   "type": "module",
   "description": "Club de puntos Cindy: API (arquitectura hexagonal)",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "node --watch src/servidor.js",
     "start": "node src/servidor.js",
-    "test": "node --test \"test/**/*.test.js\""
+    "test": "node --test \"test/**/*.test.js\"",
+    "caja": "node scripts/caja.js",
+    "qr-ejemplo": "node scripts/qr-ejemplo.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

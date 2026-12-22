@@ -93,9 +93,10 @@ test('codigos de canje sin caracteres confusos', () => {
 });
 
 test('perfil: valida y normaliza', () => {
-  assert.deepEqual(validarRegistro({ nombre: '  Carla  ', celular: '351 555-0142', aceptaTerminos: true }), { nombre: 'Carla', celular: '3515550142' });
-  assert.throws(() => validarRegistro({ nombre: 'Carla', celular: '351', aceptaTerminos: true }), /celular/);
-  assert.throws(() => validarRegistro({ nombre: 'Carla', celular: '3515550142', aceptaTerminos: false }));
+  assert.deepEqual(validarRegistro({ nombre: '  Carla  ', celular: '351 555-0142', contrasena: 'clave1234', aceptaTerminos: true }), { nombre: 'Carla', celular: '3515550142', contrasena: 'clave1234' });
+  assert.throws(() => validarRegistro({ nombre: 'Carla', celular: '3515550142', contrasena: '12345678', aceptaTerminos: true }), /letras/);
+  assert.throws(() => validarRegistro({ nombre: 'Carla', celular: '351', contrasena: 'clave1234', aceptaTerminos: true }), /celular/);
+  assert.throws(() => validarRegistro({ nombre: 'Carla', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: false }));
   assert.deepEqual(validarPerfil({ dniCuit: '30.123.456', email: 'A@B.COM' }), { dniCuit: '30123456', email: 'a@b.com' });
   assert.throws(() => validarPerfil({ email: 'carla@' }), /email/);
   assert.throws(() => validarPerfil({ dniCuit: '123' }), /DNI/);

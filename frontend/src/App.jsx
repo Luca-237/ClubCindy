@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Carril, Navegacion } from './componentes/Carril.jsx';
 import { Hoja, Icono } from './componentes/basicos.jsx';
 import { useTema } from './componentes/tema.js';
-import { Registro } from './pantallas/Registro.jsx';
+import { Acceso } from './pantallas/Registro.jsx';
 import { Inicio, FilasMovimientos } from './pantallas/Inicio.jsx';
 import { Premios, CodigoCanje } from './pantallas/Premios.jsx';
 import { Escaner } from './pantallas/Escaner.jsx';
@@ -21,7 +21,7 @@ const PAGINAS = ['inicio', 'premios'];
 export function App({ club, identidad, modoDev }) {
   const tema = useTema();
   const carril = useRef(null);
-  const [estado, setEstado] = useState('cargando'); // cargando | registro | listo | error
+  const [estado, setEstado] = useState('cargando'); // cargando | acceso | listo | error
   const [r, setR] = useState(null);
   const [premios, setPremios] = useState([]);
   const [aviso, setAviso] = useState('');
@@ -38,10 +38,10 @@ export function App({ club, identidad, modoDev }) {
       const [res, ps] = await Promise.all([club.resumen(), club.premios()]);
       setR(res); setPremios(ps); setEstado('listo'); setAviso('');
     } catch (e) {
-      if (e.codigo === 'NO_REGISTRADO') setEstado('registro');
+      if (e.codigo === 'NO_REGISTRADO' || e.codigo === 'NO_AUTORIZADO') { await identidad.cerrarSesion(); setR(null); setPerfil(false); setEstado('acceso'); }
       else { setAviso(e.message); setEstado(s => (s === 'cargando' ? 'error' : s)); }
     }
-  }, [club]);
+  }, [club, identidad]);
   useEffect(() => { cargar(); }, [cargar]);
 
   const cerrarHoja = () => setHoja(null);
@@ -79,12 +79,14 @@ export function App({ club, identidad, modoDev }) {
     abrirHoja('sorteoListo', n);
   });
 
-  const cerrarSesion = () => accion(async () => { await identidad.cerrarSesion(); setPerfil(false); setR(null); setEstado('cargando'); await cargar(); });
-  const darseDeBaja = () => accion(async () => { await club.darseDeBaja(); cerrarHoja(); setPerfil(false); await identidad.cerrarSesion(); setR(null); setEstado('cargando'); await cargar(); });
+  const salir = async () => { await identidad.cerrarSesion(); cerrarHoja(); setPerfil(false); setCamara(false); setCodigoAbierto(null); setR(null); setPagina('inicio'); setEstado('acceso'); };
+  const cerrarSesion = () => accion(salir);
+  const darseDeBaja = () => accion(async () => { await club.darseDeBaja(); await salir(); });
 
   if (estado === 'cargando') return <div className="app"><div className="cargando">Cargando...</div></div>;
   if (estado === 'error') return <div className="app"><div className="cargando"><div style={{ textAlign: 'center', padding: 24 }}><p>{aviso}</p><button className="b1" type="button" onClick={() => { setEstado('cargando'); cargar(); }}>Reintentar</button></div></div></div>;
-  if (estado === 'registro') return <div className="app"><Registro alRegistrar={async d => { await club.registrar(d); setEstado('cargando'); await cargar(); }} /></div>;
+  const entrar = async () => { setEstado('cargando'); await cargar(); };
+  if (estado === 'acceso') return <div className="app"><Acceso alRegistrar={async d => { await club.registrar(d); await entrar(); }} alIngresar={async d => { await club.ingresar(d); await entrar(); }} /></div>;
 
   const { saldo } = r;
   const premioSorteo = r.sorteo;

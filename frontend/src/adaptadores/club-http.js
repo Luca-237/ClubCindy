@@ -16,9 +16,10 @@ const fechas = o => {
 /**
  * @param {object} p
  * @param {string} p.base                 URL base de la API (ej. '/api')
- * @param {() => Promise<string|null>} p.token  token de la sesion actual
+ * @param {{token:()=>Promise<string|null>, guardar:(t:string)=>Promise<void>}} p.sesion  donde vive el token
  */
-export function crearClubHttp({ base, token }) {
+export function crearClubHttp({ base, sesion }) {
+  const token = () => sesion.token();
   async function pedir(metodo, ruta, cuerpo) {
     const t = await token();
     let r;
@@ -42,7 +43,11 @@ export function crearClubHttp({ base, token }) {
   }
 
   return {
-    registrar: datos => pedir('POST', '/clientes', datos),
+    /** Alta con contraseña: deja la sesion abierta. */
+    async registrar(datos) { const r = await pedir('POST', '/clientes', datos); await sesion.guardar(r.token); return r.cliente; },
+    /** Ingreso con celular y contraseña: deja la sesion abierta. */
+    async ingresar(datos) { const r = await pedir('POST', '/sesiones', datos); await sesion.guardar(r.token); },
+    cambiarContrasena: datos => pedir('PATCH', '/yo/contrasena', datos),
     resumen: () => pedir('GET', '/yo'),
     premios: () => pedir('GET', '/premios'),
     escanear: qr => pedir('POST', '/escaneos', { qr }),

@@ -7,7 +7,7 @@ import { leerQrArca, QrInvalido, claveComprobante, nombreComprobante } from '../
 import { crearReglas } from '../dominio/reglas.js';
 import { validarFactura, mensajeCliente } from '../dominio/validacion-factura.js';
 import { generarCodigoCanje, normalizarCodigo, esCodigoValido, vencimientoCodigo, generarNumeroSorteo, proximoSorteo, proximoPremio } from '../dominio/canje.js';
-import { validarRegistro, validarPerfil, validarAvisos, AVISOS_POR_DEFECTO } from '../dominio/perfil.js';
+import { validarRegistro, validarPerfil, validarAvisos, validarContrasena, normalizarCelular, AVISOS_POR_DEFECTO } from '../dominio/perfil.js';
 import { FacturaYaUsada, LimiteDiario, SaldoInsuficiente, NumeroOcupado } from './puertos.js';
 
 const noRegistrado = () => new ErrorDominio(CODIGOS.NO_REGISTRADO, 'Todavía no estás registrado en el club.');
@@ -16,7 +16,7 @@ const saldoInsuficiente = () => new ErrorDominio(CODIGOS.SALDO_INSUFICIENTE, 'No
 /**
  * @param {object} p  adaptadores de cada puerto (ver puertos.js)
  */
-export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas, gestion, auditoria, reloj, azar }) {
+export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas, gestion, auditoria, credenciales, reloj, azar }) {
   const leerReglas = async () => crearReglas(await reglas.obtener());
   const azarFn = () => azar.siguiente();
 
@@ -27,12 +27,44 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
   }
 
   return {
-    /** Alta en el club del usuario autenticado. */
-    async registrar(authId, datos) {
-      const { nombre, celular } = validarRegistro(datos);
-      if (await clientes.porAuthId(authId)) throw new ErrorDominio(CODIGOS.YA_REGISTRADO, 'Ya estás registrado en el club.');
-      if (await clientes.porCelular(celular)) throw new ErrorDominio(CODIGOS.YA_REGISTRADO, 'Ese celular ya está registrado en el club.', { campo: 'celular' });
-      return clientes.crear({ authId, nombre, celular, avisos: { ...AVISOS_POR_DEFECTO }, aceptaTerminosEn: reloj.ahora() });
+    /**
+     * Alta en el club con celular y contraseña.
+     * @returns {{authId:string, cliente:object}} authId identifica la sesion (lo usa el adaptador de entrada)
+     */
+    async registrar(datos) {
+      const { nombre, celular, contrasena } = validarRegistro(datos);
+      if (await clientes.porCelular(celular)) throw new ErrorDominio(CODIGOS.YA_REGISTRADO, 'Ya hay una cuenta con ese celular. Ingresá con tu contraseña.', { campo: 'celular' });
+      const authId = credenciales.nuevoId();
+      const claveHash = await credenciales.hashear(contrasena);
+      const cliente = await clientes.crear({ authId, nombre, celular, claveHash, avisos: { ...AVISOS_POR_DEFECTO }, aceptaTerminosEn: reloj.ahora() });
+      return { authId, cliente };
+    },
+
+    /**
+     * Ingreso con celular y contraseña. El error es el mismo si no existe el celular o si la clave
+     * esta mal, para no revelar quien esta registrado.
+     */
+    async ingresar({ celular, contrasena } = {}) {
+      const malo = () => new ErrorDominio(CODIGOS.CREDENCIALES_INVALIDAS, 'Celular o contraseña incorrectos.');
+      let cel;
+      try { cel = normalizarCelular(celular); } catch { throw malo(); }
+      const c = await clientes.porCelular(cel);
+      const hash = c ? await clientes.claveDe(c.id) : null;
+      // se verifica igual aunque no exista, para que la respuesta tarde lo mismo
+      const ok = await credenciales.verificar(typeof contrasena === 'string' ? contrasena : '', hash);
+      if (!c || !hash || !ok) throw malo();
+      return { authId: c.authId };
+    },
+
+    /** Cambio de contraseña desde el perfil: pide la actual. */
+    async cambiarContrasena(authId, { actual, nueva } = {}) {
+      const c = await clienteDe(authId);
+      const clave = validarContrasena(nueva, 'nueva');
+      if (!(await credenciales.verificar(typeof actual === 'string' ? actual : '', await clientes.claveDe(c.id)))) {
+        throw new ErrorDominio(CODIGOS.DATOS_INVALIDOS, 'La contraseña actual no es correcta.', { campo: 'actual' });
+      }
+      await clientes.guardarClave(c.id, await credenciales.hashear(clave));
+      return { ok: true };
     },
 
     /** Todo lo que muestra la pantalla de inicio. */

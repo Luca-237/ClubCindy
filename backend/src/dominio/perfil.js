@@ -15,11 +15,22 @@ export function normalizarCelular(v) {
   return n;
 }
 
-export function validarRegistro({ nombre, celular, aceptaTerminos }) {
+export function validarRegistro({ nombre, celular, contrasena, aceptaTerminos }) {
   const n = texto(nombre, 60);
   if (!n) throw invalido('nombre', 'Completá tu nombre.');
+  const cel = normalizarCelular(celular);
+  const clave = validarContrasena(contrasena);
   if (aceptaTerminos !== true) throw invalido('aceptaTerminos', 'Para sumarte tenés que aceptar los términos del programa.');
-  return { nombre: n, celular: normalizarCelular(celular) };
+  return { nombre: n, celular: cel, contrasena: clave };
+}
+
+/** Contraseña: de 8 a 72 caracteres, con al menos una letra y un número. No se recorta ni se cambia. */
+export function validarContrasena(v, campo = 'contrasena') {
+  const c = typeof v === 'string' ? v : '';
+  if (c.length < 8) throw invalido(campo, 'La contraseña tiene que tener al menos 8 caracteres.');
+  if (c.length > 72) throw invalido(campo, 'La contraseña puede tener hasta 72 caracteres.');
+  if (!/\p{L}/u.test(c) || !/\d/.test(c)) throw invalido(campo, 'La contraseña tiene que tener letras y números.');
+  return c;
 }
 
 /**

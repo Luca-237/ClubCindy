@@ -23,10 +23,10 @@ function Novedades() {
     n.addEventListener('scroll', alMover, { passive: true });
     return () => n.removeEventListener('scroll', alMover);
   }, []);
-  return <>
+  return <div className="newsw">
     <div className="news" ref={ref}>{NOVEDADES.map(n => <article key={n.titulo} style={{ background: n.color }}><h3>{n.titulo}</h3><p>{n.texto}</p></article>)}</div>
     <div className="dots" aria-hidden="true">{NOVEDADES.map((n, i) => <i key={n.titulo} className={i === actual ? 'on' : ''} />)}</div>
-  </>;
+  </div>;
 }
 
 export function Inicio({ r, ir, abrirHoja, abrirPerfil, tema }) {
@@ -37,12 +37,13 @@ export function Inicio({ r, ir, abrirHoja, abrirPerfil, tema }) {
   const alcanza = saldo >= sorteo.costo;
 
   return <>
-    <div className="hd">
+    <div className="hd"><div className="hdi">
       <button className="av" type="button" onClick={abrirPerfil} aria-label="Perfil y configuración">{(cliente.nombre[0] || '?').toUpperCase()}</button>
       <span className="hi"><span className="hl">Club Cindy</span><small>Hola, {cliente.nombre}</small></span>
       <button className="icb" type="button" onClick={tema.alternar} aria-label={tema.oscuro ? 'Pasar a tema claro' : 'Pasar a tema oscuro'}><Icono n={tema.oscuro ? 'sun' : 'moon'} /></button>
       <button className="icb" type="button" onClick={() => abrirHoja('novedades')} aria-label="Novedades"><Icono n="bell" /></button>
-    </div>
+    </div></div>
+    <div className="ini">
     <div className="c bal">
       <div className="in"><small>Tus puntos</small><div className="num">{saldo}<span>pts</span></div><div className="meter"><i style={{ width: pc + '%' }} /></div><p>{msg}</p></div>
       <button className="lnk" type="button" onClick={() => ir('premios')}>Ver premios <Icono n="chev" /></button>
@@ -65,10 +66,11 @@ export function Inicio({ r, ir, abrirHoja, abrirPerfil, tema }) {
         {alcanza ? `Canjear ${sorteo.costo} pts por un número` : `Te faltan ${sorteo.costo - saldo} pts para un número`} <Icono n="chev" />
       </button>
     </div>
-    <div className="c">
+    <div className="c actv">
       <div className="sec"><h3>Actividad</h3><button type="button" onClick={() => abrirHoja('actividad')}>Ver todo</button></div>
       <FilasMovimientos movimientos={r.movimientos.slice(0, 4)} />
     </div>
-    <p className="note" style={{ padding: '0 16px 16px' }}>Sumás 1 punto cada $ {r.reglas.pesosPorPunto.toLocaleString('es-AR')} escaneando el QR de tu factura dentro de los {r.reglas.diasParaEscanear} días.</p>
+    <p className="note nota">Sumás 1 punto cada $ {r.reglas.pesosPorPunto.toLocaleString('es-AR')} escaneando el QR de tu factura dentro de los {r.reglas.diasParaEscanear} días.</p>
+    </div>
   </>;
 }

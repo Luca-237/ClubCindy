@@ -1,6 +1,8 @@
 // Configuracion leida del entorno, validada al arrancar: si falta algo, el servidor no levanta
 // (mejor un error claro al iniciar que uno raro con clientes usandolo).
 
+import { randomBytes } from 'node:crypto';
+
 const lista = v => String(v ?? '').split(',').map(s => s.trim()).filter(Boolean);
 
 export function leerConfig(env = process.env) {
@@ -10,7 +12,9 @@ export function leerConfig(env = process.env) {
     puerto: Number(env.PUERTO ?? env.PORT ?? 3015),
     modoDatos: env.MODO_DATOS ?? (produccion ? 'supabase' : 'memoria'),   // supabase | memoria
     modoGestion: env.MODO_GESTION ?? (produccion ? 'pendiente' : 'demo'), // demo | pendiente (manager/odoo cuando exista)
-    modoIdentidad: env.MODO_IDENTIDAD ?? (produccion ? 'supabase' : 'dev'), // supabase | dev
+    // Firma de las sesiones. En desarrollo, si falta, se inventa una (las sesiones se pierden al reiniciar).
+    sesionSecreto: env.SESION_SECRETO || (produccion ? '' : randomBytes(32).toString('base64url')),
+    sesionDias: Number(env.SESION_DIAS ?? 30),
     supabaseUrl: env.SUPABASE_URL ?? '',
     supabaseClaveServicio: env.SUPABASE_SERVICE_ROLE_KEY ?? '',
     cajaToken: env.CAJA_TOKEN ?? '',
@@ -21,15 +25,15 @@ export function leerConfig(env = process.env) {
   const errores = [];
   if (!['supabase', 'memoria'].includes(c.modoDatos)) errores.push('MODO_DATOS debe ser supabase o memoria');
   if (!['demo', 'pendiente'].includes(c.modoGestion)) errores.push('MODO_GESTION debe ser demo o pendiente');
-  if (!['supabase', 'dev'].includes(c.modoIdentidad)) errores.push('MODO_IDENTIDAD debe ser supabase o dev');
-  if ((c.modoDatos === 'supabase' || c.modoIdentidad === 'supabase') && (!c.supabaseUrl || !c.supabaseClaveServicio)) {
+  if (c.sesionSecreto.length < 32) errores.push('SESION_SECRETO debe tener al menos 32 caracteres');
+  if (!(c.sesionDias > 0 && c.sesionDias <= 365)) errores.push('SESION_DIAS debe estar entre 1 y 365');
+  if (c.modoDatos === 'supabase' && (!c.supabaseUrl || !c.supabaseClaveServicio)) {
     errores.push('Faltan SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY');
   }
   if (produccion) {
     // Piezas de prueba prohibidas en produccion.
     if (c.modoDatos === 'memoria') errores.push('En produccion MODO_DATOS no puede ser memoria');
     if (c.modoGestion === 'demo') errores.push('En produccion MODO_GESTION no puede ser demo (aceptaria facturas de ejemplo)');
-    if (c.modoIdentidad === 'dev') errores.push('En produccion MODO_IDENTIDAD no puede ser dev (cualquiera entraria como cualquiera)');
     if (c.cajaToken.length < 24) errores.push('CAJA_TOKEN debe tener al menos 24 caracteres');
     if (c.gestionToken.length < 24) errores.push('GESTION_TOKEN debe tener al menos 24 caracteres');
   }

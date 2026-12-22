@@ -7,7 +7,7 @@ import { armarQrArca } from '../src/dominio/factura-qr.js';
 import { facturasDeEjemplo } from '../src/infraestructura/gestion/gestion-demo.js';
 
 let servidor, url;
-const config = leerConfig({ MODO_DATOS: 'memoria', MODO_GESTION: 'demo', MODO_IDENTIDAD: 'dev', CAJA_TOKEN: 'caja-secreta-de-prueba-123456', GESTION_TOKEN: 'gestion-secreta-de-prueba-1234' });
+const config = leerConfig({ MODO_DATOS: 'memoria', MODO_GESTION: 'demo', CAJA_TOKEN: 'caja-secreta-de-prueba-123456', GESTION_TOKEN: 'gestion-secreta-de-prueba-1234' });
 const errores = [];
 
 before(async () => {
@@ -26,18 +26,28 @@ const pedir = async (metodo, ruta, { token, cuerpo } = {}) => {
 test('recorrido completo por HTTP', async () => {
   assert.equal((await pedir('GET', '/salud')).estado, 200);
   assert.equal((await pedir('GET', '/yo')).estado, 401);
-  assert.equal((await pedir('GET', '/yo', { token: 'cliente-1' })).datos.error.codigo, 'NO_REGISTRADO');
+  assert.equal((await pedir('GET', '/yo', { token: 'cliente-1' })).estado, 401); // token inventado
 
-  const reg = await pedir('POST', '/clientes', { token: 'cliente-1', cuerpo: { nombre: 'Carla', celular: '351 555-0142', aceptaTerminos: true } });
+  const reg = await pedir('POST', '/clientes', { cuerpo: { nombre: 'Carla', celular: '351 555-0142', contrasena: 'clave1234', aceptaTerminos: true } });
   assert.equal(reg.estado, 201);
+  assert.equal(JSON.stringify(reg.datos).includes('scrypt'), false);
+  assert.equal((await pedir('POST', '/clientes', { cuerpo: { nombre: 'Otra', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true } })).estado, 409);
+
+  // ingreso: con la contraseña correcta da un token que sirve; alterado no sirve
+  assert.equal((await pedir('POST', '/sesiones', { cuerpo: { celular: '3515550142', contrasena: 'mala12345' } })).estado, 401);
+  const ses = await pedir('POST', '/sesiones', { cuerpo: { celular: '351 555 0142', contrasena: 'clave1234' } });
+  assert.equal(ses.estado, 200);
+  const tk = ses.datos.token;
+  assert.equal((await pedir('GET', '/yo', { token: tk })).datos.cliente.nombre, 'Carla');
+  assert.equal((await pedir('GET', '/yo', { token: tk.slice(0, -2) + 'xx' })).estado, 401);
 
   const f = facturasDeEjemplo()[1];
   const qr = armarQrArca({ ver: 1, fecha: f.fecha, cuit: 30714559261, ptoVta: 12, tipoCmp: 6, nroCmp: f.nroCmp, importe: f.importe, tipoCodAut: 'E', codAut: Number(f.cae) });
-  const esc = await pedir('POST', '/escaneos', { token: 'cliente-1', cuerpo: { qr } });
+  const esc = await pedir('POST', '/escaneos', { token: tk, cuerpo: { qr } });
   assert.equal(esc.datos.ok, true);
   assert.equal(esc.datos.saldo, 126);
 
-  const canje = await pedir('POST', '/canjes', { token: 'cliente-1', cuerpo: { premioId: 'd10' } });
+  const canje = await pedir('POST', '/canjes', { token: tk, cuerpo: { premioId: 'd10' } });
   assert.equal(canje.estado, 201);
   const codigo = canje.datos.codigo;
 
@@ -51,8 +61,8 @@ test('recorrido completo por HTTP', async () => {
   const nc = await pedir('POST', '/gestion/notas-credito', { token: config.gestionToken, cuerpo: { cuit: '30714559261', ptoVta: 12, tipoCmp: 6, nroCmp: f.nroCmp } });
   assert.equal(nc.datos.descontados, 126);
 
-  assert.equal((await pedir('PATCH', '/yo/perfil', { token: 'cliente-1', cuerpo: { email: 'mal' } })).estado, 400);
-  assert.equal((await pedir('DELETE', '/yo', { token: 'cliente-1' })).estado, 204);
+  assert.equal((await pedir('PATCH', '/yo/perfil', { token: tk, cuerpo: { email: 'mal' } })).estado, 400);
+  assert.equal((await pedir('DELETE', '/yo', { token: tk })).estado, 204);
 });
 
 test('JSON roto y rutas inexistentes no tiran el servidor', async () => {
@@ -63,6 +73,13 @@ test('JSON roto y rutas inexistentes no tiran el servidor', async () => {
 
 test('produccion no arranca con piezas de prueba', () => {
   assert.throws(() => leerConfig({ NODE_ENV: 'production', MODO_DATOS: 'memoria' }), /memoria/);
-  assert.throws(() => leerConfig({ NODE_ENV: 'production', SUPABASE_URL: 'x', SUPABASE_SERVICE_ROLE_KEY: 'y', MODO_IDENTIDAD: 'dev' }), /dev/);
+  assert.throws(() => leerConfig({ NODE_ENV: 'production', SUPABASE_URL: 'x', SUPABASE_SERVICE_ROLE_KEY: 'y' }), /SESION_SECRETO/);
   assert.throws(() => leerConfig({ NODE_ENV: 'production', SUPABASE_URL: 'x', SUPABASE_SERVICE_ROLE_KEY: 'y', MODO_GESTION: 'demo' }), /demo/);
+});
+
+test('ingreso: frena tras 5 intentos fallidos', async () => {
+  await pedir('POST', '/clientes', { cuerpo: { nombre: 'Lim', celular: '3515557777', contrasena: 'clave1234', aceptaTerminos: true } });
+  for (let i = 0; i < 5; i++) assert.equal((await pedir('POST', '/sesiones', { cuerpo: { celular: '3515557777', contrasena: 'mala12345' } })).estado, 401);
+  const r = await pedir('POST', '/sesiones', { cuerpo: { celular: '3515557777', contrasena: 'clave1234' } });
+  assert.equal(r.estado, 429);
 });

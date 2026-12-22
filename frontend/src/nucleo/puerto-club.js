@@ -3,7 +3,7 @@
 // Si manana cambia la API (o se prueba sin servidor), se cambia el adaptador, no las pantallas.
 
 export const METODOS_CLUB = [
-  'registrar', 'resumen', 'premios', 'escanear', 'canjear', 'comprarNumero',
+  'registrar', 'ingresar', 'cambiarContrasena', 'resumen', 'premios', 'escanear', 'canjear', 'comprarNumero',
   'actualizarPerfil', 'actualizarAvisos', 'darseDeBaja'
 ];
 

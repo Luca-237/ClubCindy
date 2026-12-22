@@ -4,10 +4,13 @@
 import express from 'express';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { ErrorDominio, ErrorInfraestructura, CODIGOS } from '../dominio/errores.js';
+import { crearLimitador } from './limitador.js';
 
 const ESTADOS = {
   [CODIGOS.DATOS_INVALIDOS]: 400,
   [CODIGOS.NO_AUTORIZADO]: 401,
+  [CODIGOS.CREDENCIALES_INVALIDAS]: 401,
+  [CODIGOS.DEMASIADOS_INTENTOS]: 429,
   [CODIGOS.NO_REGISTRADO]: 403,
   [CODIGOS.NO_ENCONTRADO]: 404,
   [CODIGOS.PREMIO_INEXISTENTE]: 404,
@@ -26,12 +29,13 @@ const iguales = (a, b) => {
 /**
  * @param {object} p
  * @param {ReturnType<import('../aplicacion/casos-de-uso.js').crearCasosDeUso>} p.casos
- * @param {{usuarioDeToken:(t:string)=>Promise<{authId:string}|null>}} p.identidad
+ * @param {{emitir:(authId:string)=>string, usuarioDeToken:(t:string)=>Promise<{authId:string}|null>}} p.identidad  sesiones
  * @param {{cajaToken:string, gestionToken:string, origenesPermitidos:string[]}} p.config
  * @param {{error:Function, info:Function}} [p.registro]
  */
-export function crearApp({ casos, identidad, config, registro = console }) {
+export function crearApp({ casos, identidad, config, registro = console, limitador = crearLimitador(), limitadorIp = crearLimitador({ maximo: 30 }) }) {
   const app = express();
+  app.set('trust proxy', 'loopback'); // detras de nginx en el VPS: la IP real viene en X-Forwarded-For
   app.disable('x-powered-by');
   app.use(express.json({ limit: '20kb' }));
 
@@ -71,7 +75,25 @@ export function crearApp({ casos, identidad, config, registro = console }) {
   r.get('/salud', (_req, res) => res.json({ ok: true }));
 
   // ---- Cliente ----
-  r.post('/clientes', conCliente, envolver(async (req, res) => res.status(201).json(await casos.registrar(req.authId, req.body ?? {}))));
+  r.post('/clientes', envolver(async (req, res) => {
+    const { authId, cliente } = await casos.registrar(req.body ?? {});
+    res.status(201).json({ token: identidad.emitir(authId), cliente });
+  }));
+  r.post('/sesiones', envolver(async (req, res) => {
+    const clave = req.ip + '|' + String(req.body?.celular ?? '').replace(/\D/g, '');
+    if (limitador.bloqueado(clave) || limitadorIp.bloqueado(req.ip)) {
+      throw new ErrorDominio(CODIGOS.DEMASIADOS_INTENTOS, 'Probaste muchas veces. Esperá 15 minutos y volvé a intentar.');
+    }
+    try {
+      const { authId } = await casos.ingresar(req.body ?? {});
+      limitador.limpiar(clave);
+      res.json({ token: identidad.emitir(authId) });
+    } catch (e) {
+      if (e instanceof ErrorDominio && e.codigo === CODIGOS.CREDENCIALES_INVALIDAS) { limitador.fallo(clave); limitadorIp.fallo(req.ip); }
+      throw e;
+    }
+  }));
+  r.patch('/yo/contrasena', conCliente, envolver(async (req, res) => res.json(await casos.cambiarContrasena(req.authId, req.body ?? {}))));
   r.get('/yo', conCliente, envolver(async (req, res) => res.json(await casos.resumen(req.authId))));
   r.patch('/yo/perfil', conCliente, envolver(async (req, res) => res.json(await casos.actualizarPerfil(req.authId, req.body ?? {}))));
   r.patch('/yo/avisos', conCliente, envolver(async (req, res) => res.json(await casos.actualizarAvisos(req.authId, req.body ?? {}))));

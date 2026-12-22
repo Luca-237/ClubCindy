@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Icono } from '../componentes/basicos.jsx';
+import { CampoClave } from './Registro.jsx';
 
 const AVISOS = [
   ['puntos', 'Puntos sumados', 'Cuando se acredita una factura.'],
@@ -12,11 +13,13 @@ export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abr
   const [f, setF] = useState({});
   const [msg, setMsg] = useState({ tipo: 'err', texto: '' });
   const [guardando, setGuardando] = useState(false);
+  const [clave, setClave] = useState({ actual: '', nueva: '', msg: '', tipo: 'err', enviando: false });
 
   useEffect(() => {
     if (abierto) {
       setF({ nombre: cliente.nombre, apellido: cliente.apellido ?? '', celular: cliente.celular, email: cliente.email ?? '', dniCuit: cliente.dniCuit ?? '', nacimiento: cliente.nacimiento ?? '' });
       setMsg({ tipo: 'err', texto: '' });
+      setClave({ actual: '', nueva: '', msg: '', tipo: 'err', enviando: false });
     }
   }, [abierto]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -33,6 +36,15 @@ export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abr
     finally { setGuardando(false); }
   }
 
+  async function cambiarClave(e) {
+    e.preventDefault();
+    setClave(c => ({ ...c, enviando: true, msg: '' }));
+    try {
+      await club.cambiarContrasena({ actual: clave.actual, nueva: clave.nueva });
+      setClave({ actual: '', nueva: '', msg: 'Contraseña cambiada.', tipo: 'ok', enviando: false });
+    } catch (err) { setClave(c => ({ ...c, msg: err.message, tipo: 'err', enviando: false })); }
+  }
+
   async function aviso(k, v) {
     try { alCambiar(await club.actualizarAvisos({ [k]: v })); }
     catch (err) { setMsg({ tipo: 'err', texto: err.message }); }
@@ -47,6 +59,7 @@ export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abr
   return (
     <div className={'prof' + (abierto ? ' on' : '')} aria-hidden={!abierto}>
       <div className="pfh"><button className="icb" type="button" onClick={alCerrar} aria-label="Volver"><Icono n="back" /></button><b>Perfil y configuración</b></div>
+      <div className="pfw">
       <div className="c pfc">
         <span className="big">{(cliente.nombre[0] || '?').toUpperCase()}</span>
         <span><b>{cliente.nombre}{cliente.apellido ? ' ' + cliente.apellido : ''}</b><small>{cliente.celular} · {saldo} pts</small></span>
@@ -64,6 +77,15 @@ export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abr
         <small className="note">Para mandarte un regalo en tu cumpleaños.</small>
         <div className={msg.tipo} role="status">{msg.texto}</div>
         <button className="b1" type="submit" disabled={guardando}>{guardando ? 'Guardando...' : 'Guardar cambios'}</button>
+      </form>
+
+      <div className="secp">Contraseña</div>
+      <form className="c pff" onSubmit={cambiarClave} noValidate>
+        <CampoClave id="pf-actual" etiqueta="Contraseña actual" valor={clave.actual} alCambiar={v => setClave(c => ({ ...c, actual: v }))} />
+        <CampoClave id="pf-nueva" etiqueta="Contraseña nueva" valor={clave.nueva} alCambiar={v => setClave(c => ({ ...c, nueva: v }))} nueva />
+        <small className="note">Mínimo 8 caracteres, con letras y números.</small>
+        <div className={clave.tipo} role="status">{clave.msg}</div>
+        <button className="b1" type="submit" disabled={clave.enviando || !clave.actual || !clave.nueva}>{clave.enviando ? 'Guardando...' : 'Cambiar contraseña'}</button>
       </form>
 
       <div className="secp">Apariencia</div>
@@ -88,6 +110,7 @@ export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abr
         {fila('trash', 'Darme de baja del club', 'Borra tus datos y tus puntos', () => abrirHoja('baja'), 'danger')}
       </div>
       <div className="ver"><span className="mini-logo">Club Cindy</span></div>
+      </div>
     </div>
   );
 }

@@ -4,9 +4,9 @@ import { Icono } from '../componentes/basicos.jsx';
 import { estadoCodigo } from '../nucleo/formato.js';
 
 export function Premios({ saldo, premios, alElegir }) {
-  return <>
+  return <div className="pw">
     <div className="ph"><h2>Premios</h2><span className="chip">{saldo} pts disponibles</span></div>
-    {premios.map(p => {
+    <div className="pgrid">{premios.map(p => {
       const falta = p.puntos - saldo, ok = falta <= 0;
       return (
         <button key={p.id} className="c rw" type="button" aria-disabled={!ok} onClick={() => ok && alElegir(p)}>
@@ -17,8 +17,8 @@ export function Premios({ saldo, premios, alElegir }) {
           <span className="pt">{p.puntos} pts</span>
         </button>
       );
-    })}
-  </>;
+    })}</div>
+  </div>;
 }
 
 export function CodigoCanje({ codigo, alVolver }) {
@@ -29,7 +29,7 @@ export function CodigoCanje({ codigo, alVolver }) {
   const e = estadoCodigo(codigo);
   return <>
     <div className="hd2"><button className="icb" type="button" onClick={alVolver} aria-label="Volver"><Icono n="back" /></button><b>Tu código</b></div>
-    <div className="c codec">
+    <div className="c codec codw">
       <small>{codigo.premioNombre}</small>
       <div className="code">{codigo.codigo}</div>
       <div className="cqr"><canvas ref={lienzo} /></div>

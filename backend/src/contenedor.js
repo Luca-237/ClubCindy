@@ -4,28 +4,28 @@
 import { crearCasosDeUso } from './aplicacion/casos-de-uso.js';
 import { verificarPuerto } from './aplicacion/puertos.js';
 import { crearMemoria } from './infraestructura/memoria/memoria.js';
-import { crearSupabase, crearClienteSupabase, crearIdentidadSupabase } from './infraestructura/supabase/supabase.js';
+import { crearSupabase, crearClienteSupabase } from './infraestructura/supabase/supabase.js';
+import { crearCredenciales } from './infraestructura/credenciales.js';
+import { crearSesiones } from './infraestructura/sesiones.js';
 import { crearGestionDemo } from './infraestructura/gestion/gestion-demo.js';
 import { crearGestionPendiente } from './infraestructura/gestion/gestion-pendiente.js';
 import { relojSistema, azarSeguro } from './infraestructura/sistema.js';
 
-// Identidad de desarrollo: el token ES el id del usuario (ej. "Bearer cliente-demo").
-// config.js impide usarla en produccion.
-const identidadDev = { async usuarioDeToken(t) { return /^[\w-]{3,64}$/.test(t) ? { authId: t } : null; } };
-
 export function armar(config, extras = {}) {
-  const sb = config.modoDatos === 'supabase' || config.modoIdentidad === 'supabase'
+  const sb = config.modoDatos === 'supabase'
     ? crearClienteSupabase({ url: config.supabaseUrl, claveServicio: config.supabaseClaveServicio })
     : null;
 
   const datos = config.modoDatos === 'supabase' ? crearSupabase(sb) : crearMemoria();
   const gestion = extras.gestion ?? (config.modoGestion === 'demo' ? crearGestionDemo() : crearGestionPendiente('Manager/Odoo'));
-  const identidad = config.modoIdentidad === 'supabase' ? crearIdentidadSupabase(sb) : identidadDev;
+  const reloj = extras.reloj ?? relojSistema;
+  const identidad = crearSesiones({ secreto: config.sesionSecreto, dias: config.sesionDias, reloj });
 
   const puertos = {
     clientes: datos.clientes, cuentas: datos.cuentas, consultas: datos.consultas, premios: datos.premios,
     reglas: datos.reglas, auditoria: datos.auditoria, gestion,
-    reloj: extras.reloj ?? relojSistema, azar: extras.azar ?? azarSeguro
+    credenciales: extras.credenciales ?? crearCredenciales(),
+    reloj, azar: extras.azar ?? azarSeguro
   };
   for (const [nombre, adaptador] of Object.entries(puertos)) verificarPuerto(nombre, adaptador);
 

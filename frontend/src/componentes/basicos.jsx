@@ -10,7 +10,13 @@ export function Icono({ n }) {
 export function Hoja({ abierta, titulo, subtitulo, alCerrar, children }) {
   const sh = useRef(null), arrastre = useRef(null);
   useEffect(() => { if (sh.current) sh.current.style.transform = ''; }, [abierta]);
-  const abajo = e => { arrastre.current = { y: e.clientY, h: sh.current.offsetHeight }; sh.current.style.transition = 'none'; e.currentTarget.setPointerCapture(e.pointerId); };
+  useEffect(() => {
+    if (!abierta) return;
+    const tecla = e => { if (e.key === 'Escape') alCerrar(); };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [abierta, alCerrar]);
+  const abajo = e => { if (matchMedia('(min-width: 768px)').matches) return; arrastre.current = { y: e.clientY, h: sh.current.offsetHeight }; sh.current.style.transition = 'none'; e.currentTarget.setPointerCapture(e.pointerId); };
   const mover = e => { const a = arrastre.current; if (!a) return; sh.current.style.transform = `translateY(${Math.max(0, e.clientY - a.y)}px)`; };
   const soltar = e => {
     const a = arrastre.current; if (!a) return; arrastre.current = null;

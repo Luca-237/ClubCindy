@@ -55,7 +55,7 @@ export function crearSupabase(sb) {
     async porCelular(celular) { return aCliente(await q('clientes', sb.from('clientes').select('*').eq('celular', celular).maybeSingle())); },
     async crear(d) {
       return aCliente(await q('clientes', sb.from('clientes').insert({
-        auth_id: d.authId, nombre: d.nombre, celular: d.celular, avisos: d.avisos, acepta_terminos_en: iso(d.aceptaTerminosEn)
+        auth_id: d.authId, nombre: d.nombre, celular: d.celular, clave_hash: d.claveHash ?? null, avisos: d.avisos, acepta_terminos_en: iso(d.aceptaTerminosEn)
       }).select('*').single()));
     },
     async actualizar(id, cambios) {
@@ -63,7 +63,9 @@ export function crearSupabase(sb) {
       for (const [k, v] of Object.entries(cambios)) if (CAMPOS_CLIENTE[k]) fila[CAMPOS_CLIENTE[k]] = v;
       return aCliente(await q('clientes', sb.from('clientes').update(fila).eq('id', id).select('*').single()));
     },
-    async borrar(id) { await q('clientes', sb.from('clientes').delete().eq('id', id)); }
+    async borrar(id) { await q('clientes', sb.from('clientes').delete().eq('id', id)); },
+    async claveDe(id) { return (await q('clientes', sb.from('clientes').select('clave_hash').eq('id', id).maybeSingle()))?.clave_hash ?? null; },
+    async guardarClave(id, hash) { await q('clientes', sb.from('clientes').update({ clave_hash: hash, actualizado_en: new Date().toISOString() }).eq('id', id)); }
   };
 
   const cuentas = {
@@ -133,12 +135,3 @@ export function crearSupabase(sb) {
 }
 
 /** Identidad: valida el token de Supabase Auth que manda el frontend. */
-export function crearIdentidadSupabase(sb) {
-  return {
-    async usuarioDeToken(token) {
-      const { data, error } = await sb.auth.getUser(token);
-      if (error || !data?.user) return null;
-      return { authId: data.user.id };
-    }
-  };
-}

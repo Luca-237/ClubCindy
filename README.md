@@ -41,12 +41,24 @@ npm run dev
 
 Pruebas del backend: `cd backend && npm test`.
 
+Para probar a mano (con `MODO_GESTION=demo`):
+- `npm run qr-ejemplo` imprime los QR de las facturas de ejemplo, para pegarlos en el escaner (abajo, "Pegar el texto de un QR").
+- `npm run caja -- CODIGO` consulta un codigo de canje como lo haria la caja, y `npm run caja -- CODIGO aplicar` lo marca como usado. Lee `CAJA_TOKEN` del `.env`.
+
 ## Conectar a Supabase
 
-Copiar `backend/.env.example` a `backend/.env` y pegar la clave `service_role` (Supabase > Project Settings > API Keys). Esa clave es secreta: solo va en el servidor, nunca en el frontend ni en el repositorio.
+Copiar `backend/.env.example` a `backend/.env` y pegar la clave `service_role` (Supabase > Project Settings > API Keys). Esa clave es secreta: solo va en el servidor, nunca en el frontend ni en el repositorio. Las migraciones de `supabase/migrations/` ya estan corridas (001 y 002).
+
+## Ingreso de clientes
+
+El cliente se suma con nombre, celular y una contraseña (minimo 8 caracteres, con letras y numeros) y despues ingresa con celular y contraseña. La contraseña se guarda solo como hash scrypt. El backend firma la sesion con `SESION_SECRETO` (en produccion es obligatorio, 32+ caracteres) y dura `SESION_DIAS` (30 por defecto). Tras 5 intentos fallidos con el mismo celular, o 30 desde la misma IP, el ingreso se frena 15 minutos.
+
+## Pantallas
+
+La app se adapta al ancho: en el celular es como el prototipo; desde 768 px la barra de navegacion flota abajo al centro y las hojas pasan a ser ventanas; desde 1000 px el inicio se arma en dos columnas (referencia: la web de We! Soft).
 
 ## Pendiente
 
-- Ingreso real de clientes (Supabase Auth con codigo por SMS o WhatsApp). Hoy hay una identidad de desarrollo que el backend rechaza en produccion.
+- Recuperar la contraseña olvidada (codigo por WhatsApp o SMS). Hoy no hay forma: el cliente tendria que crear otra cuenta con otro celular.
 - Adaptador del sistema de gestion (Manager / Odoo) para confirmar que la factura existe. Hasta tenerlo, en produccion las facturas se rechazan.
 - Pantalla de caja para validar los codigos (la API ya existe: `/api/caja/codigos/:codigo`).

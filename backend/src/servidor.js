@@ -12,7 +12,7 @@ const { casos, identidad } = armar(config);
 const app = crearApp({ casos, identidad, config });
 
 const servidor = app.listen(config.puerto, () => {
-  console.info(`Club de puntos escuchando en :${config.puerto} (datos: ${config.modoDatos}, gestion: ${config.modoGestion}, identidad: ${config.modoIdentidad})`);
+  console.info(`Club de puntos escuchando en :${config.puerto} (datos: ${config.modoDatos}, gestion: ${config.modoGestion})`);
 });
 
 // Cada minuto se devuelven los puntos de los codigos vencidos. Un fallo se registra y se reintenta.

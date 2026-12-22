@@ -19,7 +19,10 @@
 
 export const PUERTOS = Object.freeze({
   /** Datos de clientes. */
-  clientes: ['porId', 'porAuthId', 'porCelular', 'crear', 'actualizar', 'borrar'],
+  clientes: ['porId', 'porAuthId', 'porCelular', 'crear', 'actualizar', 'borrar', 'claveDe', 'guardarClave'],
+
+  /** Contraseñas e identificadores: nunca se guarda la contraseña, solo su hash. */
+  credenciales: ['nuevoId', 'hashear', 'verificar'],
 
   /**
    * Operaciones sobre el saldo. Cada una es atomica: o se hace entera o no se hace.

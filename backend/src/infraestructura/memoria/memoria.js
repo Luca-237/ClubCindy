@@ -16,6 +16,7 @@ const copia = o => (o == null ? o : structuredClone(o));
 
 export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES } = {}) {
   const db = {
+    claves: new Map(), // clienteId -> hash de la contraseña (fuera del objeto cliente)
     clientes: new Map(),        // id -> cliente
     facturas: new Map(),        // clave -> { clienteId, puntos, usadaEn, revertidaEn }
     movimientos: [],            // { id, clienteId, tipo, detalle, puntos, creadoEn }
@@ -40,11 +41,15 @@ export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES } = {}) 
       const c = { id: randomUUID(), authId: d.authId, nombre: d.nombre, apellido: null, celular: d.celular, email: null,
         dniCuit: null, nacimiento: null, avisos: { ...d.avisos }, saldo: 0, aceptaTerminosEn: d.aceptaTerminosEn };
       db.clientes.set(c.id, c);
+      if (d.claveHash) db.claves.set(c.id, d.claveHash);
       return copia(c);
     },
+    async claveDe(id) { return db.claves.get(id) ?? null; },
+    async guardarClave(id, hash) { db.claves.set(id, hash); },
     async actualizar(id, cambios) { Object.assign(cliente(id), copia(cambios)); return copia(cliente(id)); },
     async borrar(id) {
       db.clientes.delete(id);
+      db.claves.delete(id);
       db.movimientos = db.movimientos.filter(m => m.clienteId !== id);
       db.numeros = db.numeros.filter(n => n.clienteId !== id);
       for (const [k, o] of db.codigos) if (o.clienteId === id) db.codigos.delete(k);
