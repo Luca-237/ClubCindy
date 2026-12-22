@@ -1,0 +1,180 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { crearCasosDeUso } from '../src/aplicacion/casos-de-uso.js';
+import { crearMemoria } from '../src/infraestructura/memoria/memoria.js';
+import { crearGestionDemo, facturasDeEjemplo } from '../src/infraestructura/gestion/gestion-demo.js';
+import { armarQrArca } from '../src/dominio/factura-qr.js';
+import { ErrorDominio } from '../src/dominio/errores.js';
+
+const AHORA = new Date('2026-12-22T15:00:00Z');
+
+function armarPrueba() {
+  let ahora = new Date(AHORA);
+  const reloj = { ahora: () => new Date(ahora) };
+  let n = 0; const azar = { siguiente: () => ((n++ * 0.6180339887) % 1) };
+  const mem = crearMemoria();
+  const facturas = facturasDeEjemplo(AHORA);
+  const gestion = crearGestionDemo(facturas);
+  const casos = crearCasosDeUso({ ...mem, gestion, reloj, azar });
+  const qr = (i, cambios = {}) => {
+    const f = facturas[i];
+    return armarQrArca({ ver: 1, fecha: f.fecha, cuit: Number(f.cuit), ptoVta: f.ptoVta, tipoCmp: f.tipoCmp, nroCmp: f.nroCmp, importe: f.importe, moneda: 'PES', ctz: 1, tipoCodAut: 'E', codAut: Number(f.cae), ...cambios });
+  };
+  return { casos, mem, gestion, qr, avanzar: ms => { ahora = new Date(ahora.getTime() + ms); } };
+}
+
+const codigoDe = async (p, codigo) => { try { await p; } catch (e) { assert.ok(e instanceof ErrorDominio, e); assert.equal(e.codigo, codigo); return; } assert.fail('esperaba ' + codigo); };
+
+test('registro y resumen', async () => {
+  const { casos } = armarPrueba();
+  await codigoDe(casos.resumen('u1'), 'NO_REGISTRADO');
+  const c = await casos.registrar('u1', { nombre: 'Carla', celular: '351 555-0142', aceptaTerminos: true });
+  assert.equal(c.saldo, 0);
+  await codigoDe(casos.registrar('u1', { nombre: 'Carla', celular: '3515550142', aceptaTerminos: true }), 'YA_REGISTRADO');
+  await codigoDe(casos.registrar('u2', { nombre: 'Otra', celular: '3515550142', aceptaTerminos: true }), 'YA_REGISTRADO');
+  const r = await casos.resumen('u1');
+  assert.equal(r.proximoPremio.id, 'd10');
+  assert.equal(r.sorteo.fecha.toISOString(), '2026-12-31T23:00:00.000Z');
+});
+
+test('escanear: suma una sola vez y deja registro', async () => {
+  const { casos, mem, qr } = armarPrueba();
+  await casos.registrar('u1', { nombre: 'Carla', celular: '3515550142', aceptaTerminos: true });
+  const r = await casos.escanear('u1', qr(0));
+  assert.equal(r.ok, true);
+  assert.equal(r.puntos, 48);
+  assert.equal(r.saldo, 48);
+  const otra = await casos.escanear('u1', qr(0));
+  assert.equal(otra.ok, false);
+  assert.equal(otra.controlFallido, 'no_usada');
+  assert.equal((await casos.resumen('u1')).saldo, 48);
+  assert.equal(mem._db.intentos.length, 2);
+});
+
+test('escanear: otro cliente tampoco puede usar la misma factura', async () => {
+  const { casos, qr } = armarPrueba();
+  await casos.registrar('u1', { nombre: 'A', celular: '3515550001', aceptaTerminos: true });
+  await casos.registrar('u2', { nombre: 'B', celular: '3515550002', aceptaTerminos: true });
+  assert.equal((await casos.escanear('u1', qr(1))).ok, true);
+  assert.equal((await casos.escanear('u2', qr(1))).controlFallido, 'no_usada');
+});
+
+test('escanear: rechazos', async () => {
+  const { casos, qr } = armarPrueba();
+  await casos.registrar('u1', { nombre: 'Carla', celular: '3515550142', aceptaTerminos: true });
+  assert.equal((await casos.escanear('u1', 'hola')).controlFallido, 'lectura');
+  assert.equal((await casos.escanear('u1', qr(0, { cuit: 30000000007 }))).controlFallido, 'emisor');
+  assert.equal((await casos.escanear('u1', qr(0, { ptoVta: 3 }))).controlFallido, 'punto_venta');
+  assert.equal((await casos.escanear('u1', qr(0, { nroCmp: 9999 }))).controlFallido, 'existe');
+  assert.equal((await casos.escanear('u1', qr(3, { importe: 250000 }))).controlFallido, 'coincide');
+  assert.equal((await casos.escanear('u1', qr(2))).controlFallido, 'plazo');
+  assert.equal((await casos.escanear('u1', qr(4))).controlFallido, 'sin_nc');
+  assert.equal((await casos.resumen('u1')).saldo, 0);
+});
+
+test('escanear: limite diario, tambien si dos escaneos llegan a la vez', async () => {
+  const { casos, mem, qr } = armarPrueba();
+  await casos.registrar('u1', { nombre: 'Carla', celular: '3515550142', aceptaTerminos: true });
+  mem._db.reglas.facturasPorDia = 1;
+  const [a, b] = await Promise.all([casos.escanear('u1', qr(0)), casos.escanear('u1', qr(1))]);
+  assert.deepEqual([a.ok, b.ok].sort(), [false, true]);
+  assert.equal([a, b].find(x => !x.ok).controlFallido, 'limite_diario');
+});
+
+test('escanear: la misma factura dos veces a la vez suma una sola vez', async () => {
+  const { casos, qr } = armarPrueba();
+  await casos.registrar('u1', { nombre: 'Carla', celular: '3515550142', aceptaTerminos: true });
+  const rs = await Promise.all([casos.escanear('u1', qr(0)), casos.escanear('u1', qr(0)), casos.escanear('u1', qr(0))]);
+  assert.equal(rs.filter(r => r.ok).length, 1);
+  assert.equal((await casos.resumen('u1')).saldo, 48);
+});
+
+test('canje, caja y vencimiento', async () => {
+  const { casos, qr, avanzar } = armarPrueba();
+  await casos.registrar('u1', { nombre: 'Carla', celular: '3515550142', aceptaTerminos: true });
+  await codigoDe(casos.canjear('u1', 'd10'), 'SALDO_INSUFICIENTE');
+  await casos.escanear('u1', qr(1)); // 126 pts
+  await codigoDe(casos.canjear('u1', 'nada'), 'PREMIO_INEXISTENTE');
+
+  const c1 = await casos.canjear('u1', 'd10');
+  assert.equal(c1.saldo, 26);
+  assert.match(c1.codigo, /^[A-HJ-NP-Z2-9]{6}$/);
+  assert.equal((await casos.consultarCodigo(c1.codigo.toLowerCase())).estado, 'pendiente');
+  const ap = await casos.aplicarCodigo(c1.codigo);
+  assert.equal(ap.aplicadoAhora, true);
+  assert.equal(ap.clienteNombre, 'Carla');
+  await codigoDe(casos.aplicarCodigo(c1.codigo), 'CODIGO_USADO');
+  await codigoDe(casos.consultarCodigo('ZZZZZZ'), 'CODIGO_INEXISTENTE');
+  await codigoDe(casos.consultarCodigo('<script>'), 'CODIGO_INEXISTENTE');
+
+  // codigo que vence sin usarse: devuelve los puntos
+  await casos.escanear('u1', qr(3)); // +25 = 51
+  await casos.escanear('u1', qr(0)); // +48 = 99... ya hay 3 facturas hoy? no: 1 (qr1), 2 (qr3), 3 (qr0)
+  const s = (await casos.resumen('u1')).saldo;
+  assert.equal(s, 99);
+});
+
+test('codigo vencido devuelve puntos y la caja no lo acepta', async () => {
+  const { casos, qr, avanzar } = armarPrueba();
+  await casos.registrar('u1', { nombre: 'Carla', celular: '3515550142', aceptaTerminos: true });
+  await casos.escanear('u1', qr(1)); // 126
+  const c = await casos.canjear('u1', 'd10'); // 26
+  avanzar(31 * 60_000);
+  await codigoDe(casos.aplicarCodigo(c.codigo), 'CODIGO_VENCIDO');
+  const r = await casos.resumen('u1');
+  assert.equal(r.saldo, 126);
+  assert.equal(r.movimientos[0].tipo, 'vencimiento');
+});
+
+test('sorteo: numeros distintos y descuenta puntos', async () => {
+  const { casos, qr } = armarPrueba();
+  await casos.registrar('u1', { nombre: 'Carla', celular: '3515550142', aceptaTerminos: true });
+  await casos.escanear('u1', qr(1)); // 126
+  const a = await casos.comprarNumeroSorteo('u1');
+  const b = await casos.comprarNumeroSorteo('u1');
+  assert.notEqual(a.numero, b.numero);
+  assert.equal(b.saldo, 26);
+  await codigoDe(casos.comprarNumeroSorteo('u1'), 'SALDO_INSUFICIENTE');
+  assert.deepEqual((await casos.resumen('u1')).sorteo.numeros, [a.numero, b.numero]);
+});
+
+test('nota de credito: descuenta y puede dejar saldo negativo', async () => {
+  const { casos, qr } = armarPrueba();
+  await casos.registrar('u1', { nombre: 'Carla', celular: '3515550142', aceptaTerminos: true });
+  await casos.escanear('u1', qr(1)); // 126
+  await casos.canjear('u1', 'd10');  // 26
+  const r = await casos.registrarNotaCredito({ cuit: '30714559261', ptoVta: 12, tipoCmp: 6, nroCmp: 4498 });
+  assert.equal(r.descontados, 126);
+  assert.equal((await casos.resumen('u1')).saldo, -100);
+  assert.equal((await casos.registrarNotaCredito({ cuit: '30714559261', ptoVta: 12, tipoCmp: 6, nroCmp: 4498 })).descontados, 0);
+});
+
+test('perfil, avisos y baja', async () => {
+  const { casos, qr } = armarPrueba();
+  await casos.registrar('u1', { nombre: 'Carla', celular: '3515550142', aceptaTerminos: true });
+  await casos.registrar('u2', { nombre: 'Otra', celular: '3515550999', aceptaTerminos: true });
+  const p = await casos.actualizarPerfil('u1', { nombre: 'Carlita', apellido: 'Gómez', email: 'C@MAIL.COM' });
+  assert.equal(p.email, 'c@mail.com');
+  await codigoDe(casos.actualizarPerfil('u1', { celular: '3515550999' }), 'YA_REGISTRADO');
+  await codigoDe(casos.actualizarPerfil('u1', { email: 'x@' }), 'DATOS_INVALIDOS');
+  const a = await casos.actualizarAvisos('u1', { promociones: true });
+  assert.equal(a.avisos.promociones, true);
+  assert.equal(a.avisos.puntos, true);
+
+  await casos.escanear('u1', qr(0));
+  await casos.darseDeBaja('u1');
+  await codigoDe(casos.resumen('u1'), 'NO_REGISTRADO');
+  // la factura sigue marcada como usada aunque el cliente se haya ido
+  await casos.registrar('u1', { nombre: 'Carla', celular: '3515550142', aceptaTerminos: true });
+  assert.equal((await casos.escanear('u1', qr(0))).controlFallido, 'no_usada');
+});
+
+test('si falla el sistema de gestion, no se suman puntos y el error sube', async () => {
+  const mem = crearMemoria();
+  const casos = crearCasosDeUso({ ...mem, gestion: { buscarComprobante: async () => { throw new Error('caido'); } },
+    reloj: { ahora: () => AHORA }, azar: { siguiente: Math.random } });
+  await casos.registrar('u1', { nombre: 'Carla', celular: '3515550142', aceptaTerminos: true });
+  const f = facturasDeEjemplo(AHORA)[0];
+  await assert.rejects(casos.escanear('u1', armarQrArca({ fecha: f.fecha, cuit: 30714559261, ptoVta: 12, tipoCmp: 6, nroCmp: f.nroCmp, importe: f.importe, codAut: Number(f.cae) })), /caido/);
+  assert.equal((await casos.resumen('u1')).saldo, 0);
+});

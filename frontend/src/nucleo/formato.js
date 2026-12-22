@@ -1,0 +1,22 @@
+// Formatos para mostrar. Sin React ni red: funciones puras.
+
+export const pesos = n => '$\u00a0' + Math.round(n).toLocaleString('es-AR');
+export const p2 = n => String(n).padStart(2, '0');
+export const fechaCorta = t => new Date(t).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
+export const fechaHora = t => { const d = new Date(t); return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} a las ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+
+/** Partes de una cuenta regresiva. */
+export function partesRestantes(hasta, ahora = Date.now()) {
+  let ms = Math.max(0, new Date(hasta) - ahora);
+  return [[864e5, 'días'], [36e5, 'horas'], [6e4, 'min'], [1e3, 'seg']].map(([k, etiqueta]) => {
+    const v = Math.floor(ms / k); ms -= v * k; return { valor: p2(v), etiqueta };
+  });
+}
+
+export const iconoMovimiento = tipo => ({ factura: 'receipt', canje: 'ticket', sorteo: 'ticket', vencimiento: 'undo', devolucion: 'undo' }[tipo] ?? 'receipt');
+
+export function estadoCodigo(c, ahora = Date.now()) {
+  if (c.estado === 'usado') return { clase: 'used', texto: 'Usado en caja' };
+  if (c.estado === 'vencido' || new Date(c.venceEn) < ahora) return { clase: 'exp', texto: 'Vencido, puntos devueltos' };
+  return { clase: '', texto: 'Vence en ' + Math.max(0, Math.ceil((new Date(c.venceEn) - ahora) / 6e4)) + ' min' };
+}

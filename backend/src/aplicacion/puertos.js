@@ -1,0 +1,62 @@
+// Puertos de salida: lo que los casos de uso necesitan del mundo exterior.
+// Cada adaptador (Supabase, memoria, sistema de gestion) implementa estas firmas.
+// Este archivo solo documenta; JavaScript no tiene interfaces, pero `verificarPuerto`
+// falla al arrancar si a un adaptador le falta un metodo.
+
+/**
+ * @typedef {object} Cliente
+ * @property {string} id
+ * @property {string|null} authId
+ * @property {string} nombre
+ * @property {string|null} apellido
+ * @property {string} celular
+ * @property {string|null} email
+ * @property {string|null} dniCuit
+ * @property {string|null} nacimiento
+ * @property {{puntos:boolean, sorteos:boolean, codigos:boolean, promociones:boolean}} avisos
+ * @property {number} saldo
+ */
+
+export const PUERTOS = Object.freeze({
+  /** Datos de clientes. */
+  clientes: ['porId', 'porAuthId', 'porCelular', 'crear', 'actualizar', 'borrar'],
+
+  /**
+   * Operaciones sobre el saldo. Cada una es atomica: o se hace entera o no se hace.
+   * - acreditarFactura: lanza FacturaYaUsada o LimiteDiario si otra operacion gano la carrera.
+   * - canjear: lanza SaldoInsuficiente.
+   * - comprarNumero: lanza NumeroOcupado si el numero ya salio.
+   */
+  cuentas: ['acreditarFactura', 'canjear', 'vencerCodigos', 'aplicarCodigo', 'comprarNumero', 'revertirFactura'],
+
+  /** Lecturas para pantallas y validaciones. */
+  consultas: ['movimientos', 'codigosDe', 'codigo', 'numerosDe', 'usoDeFactura', 'escaneosDesde'],
+
+  /** Catalogo de premios. */
+  premios: ['listar', 'porId'],
+
+  /** Reglas configurables. */
+  reglas: ['obtener'],
+
+  /** Sistema de gestion (Manager hoy, Odoo despues): fuente de verdad de las facturas. */
+  gestion: ['buscarComprobante'],
+
+  /** Registro de intentos de escaneo (para detectar abuso). */
+  auditoria: ['registrarEscaneo'],
+
+  /** Reloj y azar, inyectados para poder probar. */
+  reloj: ['ahora'],
+  azar: ['siguiente']
+});
+
+export function verificarPuerto(nombre, adaptador) {
+  const faltan = PUERTOS[nombre].filter(m => typeof adaptador?.[m] !== 'function');
+  if (faltan.length) throw new Error(`El adaptador de "${nombre}" no implementa: ${faltan.join(', ')}`);
+  return adaptador;
+}
+
+// Errores que los adaptadores de `cuentas` usan para avisar un conflicto de concurrencia.
+export class FacturaYaUsada extends Error { constructor() { super('Factura ya usada'); this.name = 'FacturaYaUsada'; } }
+export class LimiteDiario extends Error { constructor() { super('Limite diario'); this.name = 'LimiteDiario'; } }
+export class SaldoInsuficiente extends Error { constructor() { super('Saldo insuficiente'); this.name = 'SaldoInsuficiente'; } }
+export class NumeroOcupado extends Error { constructor() { super('Numero ocupado'); this.name = 'NumeroOcupado'; } }

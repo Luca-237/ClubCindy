@@ -1,0 +1,103 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { leerQrArca, armarQrArca, claveComprobante, nombreComprobante, QrInvalido } from '../src/dominio/factura-qr.js';
+import { validarFactura } from '../src/dominio/validacion-factura.js';
+import { crearReglas, puntosPorImporte } from '../src/dominio/reglas.js';
+import { proximoSorteo, generarCodigoCanje, esCodigoValido, normalizarCodigo } from '../src/dominio/canje.js';
+import { validarPerfil, validarRegistro } from '../src/dominio/perfil.js';
+import { diaArgentina, inicioDiaArgentina, diasEntre } from '../src/dominio/fechas.js';
+
+const base = { ver: 1, fecha: '2026-12-22', cuit: 30714559261, ptoVta: 12, tipoCmp: 6, nroCmp: 4521, importe: 48500, moneda: 'PES', ctz: 1, tipoDocRec: 99, nroDocRec: 0, tipoCodAut: 'E', codAut: 76512345678901 };
+const reglas = crearReglas();
+
+test('lee un QR de ARCA', () => {
+  const q = leerQrArca(armarQrArca(base));
+  assert.equal(q.cuit, '30714559261');
+  assert.equal(q.codAut, '76512345678901');
+  assert.equal(claveComprobante(q), '30714559261-12-6-4521');
+  assert.equal(nombreComprobante(q), 'FB 0012-00004521');
+});
+
+test('rechaza QR que no son de ARCA o estan rotos', () => {
+  assert.throws(() => leerQrArca('https://google.com'), QrInvalido);
+  assert.throws(() => leerQrArca('https://www.arca.gob.ar/fe/qr/?p=%%%'), QrInvalido);
+  assert.throws(() => leerQrArca(armarQrArca({ ...base, codAut: 123 })), QrInvalido);
+  assert.throws(() => leerQrArca(armarQrArca({ ...base, fecha: '2026-02-30' })), QrInvalido);
+  assert.throws(() => leerQrArca(armarQrArca({ ...base, importe: -5 })), QrInvalido);
+  assert.throws(() => leerQrArca(12345), QrInvalido);
+});
+
+const valido = (extra = {}) => validarFactura({
+  qr: leerQrArca(armarQrArca(base)),
+  comprobante: { importe: 48500, cae: '76512345678901', tieneNotaCredito: false },
+  usadaEn: null, escaneosHoy: 0, reglas, hoy: '2026-12-22', ...extra
+});
+
+test('factura valida suma 1 punto cada $ 1.000', () => {
+  const r = valido();
+  assert.equal(r.ok, true);
+  assert.equal(r.puntos, 48);
+  assert.equal(r.pasos.length, 9);
+});
+
+test('cada control corta en su lugar y omite los siguientes', () => {
+  const casos = [
+    [{ qr: null, errorLectura: 'x' }, 'lectura'],
+    [{ qr: leerQrArca(armarQrArca({ ...base, cuit: 30000000007 })) }, 'emisor'],
+    [{ qr: leerQrArca(armarQrArca({ ...base, ptoVta: 3 })) }, 'punto_venta'],
+    [{ comprobante: null }, 'existe'],
+    [{ comprobante: { importe: 250000, cae: '76512345678901', tieneNotaCredito: false } }, 'coincide'],
+    [{ comprobante: { importe: 48500, cae: '99999999999999', tieneNotaCredito: false } }, 'coincide'],
+    [{ usadaEn: new Date() }, 'no_usada'],
+    [{ comprobante: { importe: 48500, cae: '76512345678901', tieneNotaCredito: true } }, 'sin_nc'],
+    [{ hoy: '2027-01-05' }, 'plazo'],
+    [{ hoy: '2026-12-21' }, 'plazo'], // factura con fecha futura
+    [{ escaneosHoy: 3 }, 'limite_diario']
+  ];
+  for (const [extra, id] of casos) {
+    const r = valido(extra);
+    assert.equal(r.ok, false, id);
+    assert.equal(r.controlFallido, id);
+    assert.equal(r.puntos, 0);
+    assert.ok(r.mensaje);
+    const i = r.pasos.findIndex(p => p.id === id);
+    assert.ok(r.pasos.slice(i + 1).every(p => p.estado === 'omitido'), 'omite despues de ' + id);
+  }
+});
+
+test('reglas con datos rotos usan los valores por defecto', () => {
+  const r = crearReglas({ pesosPorPunto: -1, puntosDeVenta: [], cuitEmisor: 'x' });
+  assert.equal(r.pesosPorPunto, 1000);
+  assert.deepEqual([...r.puntosDeVenta], [12]);
+  assert.equal(r.cuitEmisor, '30714559261');
+  assert.equal(puntosPorImporte(999, r), 0);
+});
+
+test('fechas en hora argentina', () => {
+  const t = new Date('2026-12-23T02:30:00Z'); // 22/12 23:30 en Argentina
+  assert.equal(diaArgentina(t), '2026-12-22');
+  assert.equal(inicioDiaArgentina(t).toISOString(), '2026-12-22T03:00:00.000Z');
+  assert.equal(diasEntre('2026-12-15', '2026-12-22'), 7);
+});
+
+test('proximo sorteo: ultimo dia del mes a las 20 h', () => {
+  assert.equal(proximoSorteo(new Date('2026-12-22T15:00:00Z')).toISOString(), '2026-12-31T23:00:00.000Z');
+  assert.equal(proximoSorteo(new Date('2026-12-31T23:30:00Z')).toISOString(), '2027-01-31T23:00:00.000Z');
+});
+
+test('codigos de canje sin caracteres confusos', () => {
+  let i = 0; const azar = () => (i++ * 0.137) % 1;
+  for (let k = 0; k < 50; k++) assert.ok(esCodigoValido(generarCodigoCanje(azar)));
+  assert.equal(normalizarCodigo(' k7p-2qx '), 'K7P2QX');
+  assert.equal(esCodigoValido('K0P2QX'), false);
+});
+
+test('perfil: valida y normaliza', () => {
+  assert.deepEqual(validarRegistro({ nombre: '  Carla  ', celular: '351 555-0142', aceptaTerminos: true }), { nombre: 'Carla', celular: '3515550142' });
+  assert.throws(() => validarRegistro({ nombre: 'Carla', celular: '351', aceptaTerminos: true }), /celular/);
+  assert.throws(() => validarRegistro({ nombre: 'Carla', celular: '3515550142', aceptaTerminos: false }));
+  assert.deepEqual(validarPerfil({ dniCuit: '30.123.456', email: 'A@B.COM' }), { dniCuit: '30123456', email: 'a@b.com' });
+  assert.throws(() => validarPerfil({ email: 'carla@' }), /email/);
+  assert.throws(() => validarPerfil({ dniCuit: '123' }), /DNI/);
+  assert.throws(() => validarPerfil({ nacimiento: '2030-01-01' }, { hoy: '2026-12-22' }));
+});

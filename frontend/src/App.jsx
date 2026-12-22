@@ -1,0 +1,172 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Carril, Navegacion } from './componentes/Carril.jsx';
+import { Hoja, Icono } from './componentes/basicos.jsx';
+import { useTema } from './componentes/tema.js';
+import { Registro } from './pantallas/Registro.jsx';
+import { Inicio, FilasMovimientos } from './pantallas/Inicio.jsx';
+import { Premios, CodigoCanje } from './pantallas/Premios.jsx';
+import { Escaner } from './pantallas/Escaner.jsx';
+import { Perfil } from './pantallas/Perfil.jsx';
+import { NOVEDADES, PREMIO_SORTEO } from './nucleo/contenido.js';
+import { estadoCodigo, fechaHora, pesos } from './nucleo/formato.js';
+
+const PAGINAS = ['inicio', 'premios'];
+
+/**
+ * @param {object} p
+ * @param {ReturnType<import('./adaptadores/club-http.js').crearClubHttp>} p.club
+ * @param {{cerrarSesion: () => Promise<void>}} p.identidad
+ * @param {boolean} p.modoDev
+ */
+export function App({ club, identidad, modoDev }) {
+  const tema = useTema();
+  const carril = useRef(null);
+  const [estado, setEstado] = useState('cargando'); // cargando | registro | listo | error
+  const [r, setR] = useState(null);
+  const [premios, setPremios] = useState([]);
+  const [aviso, setAviso] = useState('');
+  const [pagina, setPagina] = useState('inicio');
+  const [codigoAbierto, setCodigoAbierto] = useState(null);
+  const [camara, setCamara] = useState(false);
+  const [resultado, setResultado] = useState(null);
+  const [perfil, setPerfil] = useState(false);
+  const [hoja, setHoja] = useState(null); // { tipo, dato }
+  const [ocupado, setOcupado] = useState(false);
+
+  const cargar = useCallback(async () => {
+    try {
+      const [res, ps] = await Promise.all([club.resumen(), club.premios()]);
+      setR(res); setPremios(ps); setEstado('listo'); setAviso('');
+    } catch (e) {
+      if (e.codigo === 'NO_REGISTRADO') setEstado('registro');
+      else { setAviso(e.message); setEstado(s => (s === 'cargando' ? 'error' : s)); }
+    }
+  }, [club]);
+  useEffect(() => { cargar(); }, [cargar]);
+
+  const cerrarHoja = () => setHoja(null);
+  const abrirHoja = (tipo, dato) => setHoja({ tipo, dato });
+
+  function ir(destino) {
+    if (destino === 'escaner') { setResultado(null); setCamara(true); return; }
+    if (destino === 'premios') setCodigoAbierto(null);
+    setPagina(destino);
+    carril.current?.ir(PAGINAS.indexOf(destino));
+  }
+  const alCambiarPagina = useCallback(i => setPagina(PAGINAS[i] ?? 'inicio'), []);
+
+  const alLeer = useCallback(async qr => {
+    try { const res = await club.escanear(qr); setResultado(res); if (res.ok) cargar(); }
+    catch (e) { setResultado({ ok: false, mensaje: e.message }); }
+  }, [club, cargar]);
+
+  async function accion(fn) {
+    if (ocupado) return;
+    setOcupado(true);
+    try { await fn(); } catch (e) { setAviso(e.message); cerrarHoja(); } finally { setOcupado(false); }
+  }
+
+  const canjear = premio => accion(async () => {
+    const c = await club.canjear(premio.id);
+    cerrarHoja();
+    setCodigoAbierto({ codigo: c.codigo, premioNombre: premio.nombre, estado: 'pendiente', venceEn: c.venceEn });
+    await cargar();
+  });
+
+  const comprarNumero = () => accion(async () => {
+    const n = await club.comprarNumero();
+    await cargar();
+    abrirHoja('sorteoListo', n);
+  });
+
+  const cerrarSesion = () => accion(async () => { await identidad.cerrarSesion(); setPerfil(false); setR(null); setEstado('cargando'); await cargar(); });
+  const darseDeBaja = () => accion(async () => { await club.darseDeBaja(); cerrarHoja(); setPerfil(false); await identidad.cerrarSesion(); setR(null); setEstado('cargando'); await cargar(); });
+
+  if (estado === 'cargando') return <div className="app"><div className="cargando">Cargando...</div></div>;
+  if (estado === 'error') return <div className="app"><div className="cargando"><div style={{ textAlign: 'center', padding: 24 }}><p>{aviso}</p><button className="b1" type="button" onClick={() => { setEstado('cargando'); cargar(); }}>Reintentar</button></div></div></div>;
+  if (estado === 'registro') return <div className="app"><Registro alRegistrar={async d => { await club.registrar(d); setEstado('cargando'); await cargar(); }} /></div>;
+
+  const { saldo } = r;
+  const premioSorteo = r.sorteo;
+
+  return (
+    <div className="app">
+      {aviso && <div className="aviso" role="alert" onClick={() => setAviso('')}>{aviso}</div>}
+      <Carril
+        ref={carril}
+        alCambiar={alCambiarPagina}
+        paginas={<>
+          <div className="pane"><Inicio r={r} ir={ir} abrirHoja={abrirHoja} abrirPerfil={() => setPerfil(true)} tema={tema} /></div>
+          <div className="pane">{codigoAbierto
+            ? <CodigoCanje codigo={codigoAbierto} alVolver={() => setCodigoAbierto(null)} />
+            : <Premios saldo={saldo} premios={premios} alElegir={p => abrirHoja('confirmar', p)} />}</div>
+        </>}
+        barra={<Navegacion actual={camara ? 'escaner' : pagina} alTocar={ir} />}
+      />
+
+      <Escaner abierta={camara} modoDev={modoDev} resultado={resultado} alLeer={alLeer}
+        alCerrar={() => setCamara(false)} alOtra={() => setResultado(null)} alInicio={() => { setCamara(false); ir('inicio'); }} />
+
+      <Perfil abierto={perfil} cliente={r.cliente} saldo={saldo} club={club} tema={tema}
+        alCambiar={c => setR(x => ({ ...x, cliente: c }))} alCerrar={() => setPerfil(false)} abrirHoja={abrirHoja} alCerrarSesion={cerrarSesion} />
+
+      <Hoja abierta={hoja?.tipo === 'confirmar'} titulo={hoja?.dato ? 'Canjear ' + hoja.dato.nombre : ''} subtitulo={hoja?.dato ? `Usás ${hoja.dato.puntos} de tus ${saldo} puntos.` : ''} alCerrar={cerrarHoja}>
+        {hoja?.tipo === 'confirmar' && <>
+          <div className="kv" style={{ margin: '8px 0 0' }}>
+            <div><span>Premio</span><b>{hoja.dato.nombre}</b></div>
+            <div><span>Condición</span><b>{hoja.dato.descripcion}</b></div>
+            <div><span>El código vence</span><b>a los {r.reglas.minutosCodigo} min</b></div>
+          </div>
+          <p className="note">Si no lo usás a tiempo, te devolvemos los puntos.</p>
+          <div className="foot"><button className="b1" type="button" disabled={ocupado} onClick={() => canjear(hoja.dato)}>Confirmar canje</button><button className="b2" type="button" onClick={cerrarHoja}>Cancelar</button></div>
+        </>}
+      </Hoja>
+
+      <Hoja abierta={hoja?.tipo === 'codigos'} titulo="Mis códigos" alCerrar={cerrarHoja}>
+        {r.codigos.length ? r.codigos.map(c => (
+          <button className="it rowb" type="button" key={c.codigo} onClick={() => { cerrarHoja(); setCodigoAbierto(c); ir('premios'); setCodigoAbierto(c); }}>
+            <span className="ci"><Icono n="ticket" /></span><span className="tx"><b>{c.premioNombre}</b><small>{c.codigo} · {estadoCodigo(c).texto}</small></span><Icono n="chev" />
+          </button>
+        )) : <p className="note">Todavía no canjeaste premios.</p>}
+      </Hoja>
+
+      <Hoja abierta={hoja?.tipo === 'como'} titulo="Cómo funciona" alCerrar={cerrarHoja}>
+        {[['Escaneá tu factura', `Con el QR del pie de la factura de Cindy, dentro de los ${r.reglas.diasParaEscanear} días.`],
+          ['Sumá puntos', `1 punto cada ${pesos(r.reglas.pesosPorPunto)} de compra.`],
+          ['Canjeá en el local', 'Elegí un premio y mostrá el código en la caja.']].map(([t, d], i) =>
+          <div className="stp" key={t}><i>{i + 1}</i><div><b>{t}</b><span>{d}</span></div></div>)}
+      </Hoja>
+
+      <Hoja abierta={hoja?.tipo === 'sorteo'} titulo="Comprar un número de sorteo" subtitulo={`Usás ${premioSorteo.costo} de tus ${saldo} puntos.`} alCerrar={cerrarHoja}>
+        <div className="kv" style={{ margin: '8px 0 0' }}>
+          <div><span>Premio</span><b>{PREMIO_SORTEO}</b></div>
+          <div><span>Sorteo</span><b>{fechaHora(premioSorteo.fecha)}</b></div>
+          <div><span>Números que ya tenés</span><b>{premioSorteo.numeros.length}</b></div>
+        </div>
+        <p className="note">El número se asigna al azar y no se devuelve.</p>
+        <div className="foot"><button className="b1" type="button" disabled={ocupado} onClick={comprarNumero}>Confirmar</button><button className="b2" type="button" onClick={cerrarHoja}>Cancelar</button></div>
+      </Hoja>
+
+      <Hoja abierta={hoja?.tipo === 'sorteoListo'} titulo="¡Ya participás!" subtitulo={hoja?.dato ? 'Tu número para el sorteo del ' + fechaHora(hoja.dato.sorteo) + ':' : ''} alCerrar={cerrarHoja}>
+        {hoja?.tipo === 'sorteoListo' && <><div className="bignum">N° {hoja.dato.numero}</div><p className="note" style={{ textAlign: 'center' }}>Si ganás, te avisamos por WhatsApp.</p><div className="foot"><button className="b1" type="button" onClick={cerrarHoja}>Listo</button></div></>}
+      </Hoja>
+
+      <Hoja abierta={hoja?.tipo === 'actividad'} titulo="Actividad" alCerrar={cerrarHoja}><FilasMovimientos movimientos={r.movimientos} /></Hoja>
+
+      <Hoja abierta={hoja?.tipo === 'novedades'} titulo="Novedades" alCerrar={cerrarHoja}>
+        {NOVEDADES.map(n => <div className="it" key={n.titulo}><span className="ci"><Icono n="bell" /></span><span className="tx"><b>{n.titulo}</b><small>{n.texto}</small></span></div>)}
+      </Hoja>
+
+      <Hoja abierta={hoja?.tipo === 'terminos'} titulo="Términos y privacidad" alCerrar={cerrarHoja}>
+        <p className="note" style={{ fontSize: 14 }}>Sumás 1 punto cada {pesos(r.reglas.pesosPorPunto)} de compra escaneando el QR de tu factura dentro de los {r.reglas.diasParaEscanear} días. Cada factura suma una sola vez. Si hay una devolución, se descuentan los puntos de esa compra.</p>
+        <p className="note" style={{ fontSize: 14 }}>Tus datos se usan solo para el programa de puntos y los avisos que elijas. Podés pedir verlos, corregirlos o borrarlos cuando quieras (Ley 25.326).</p>
+        <p className="note">Texto de ejemplo: el definitivo lo tiene que revisar legales.</p>
+        <div className="foot"><button className="b1" type="button" onClick={cerrarHoja}>Entendido</button></div>
+      </Hoja>
+
+      <Hoja abierta={hoja?.tipo === 'baja'} titulo="¿Darte de baja del club?" subtitulo={`Se borran tus datos y perdés tus ${saldo} puntos y tus números de sorteo. No se puede deshacer.`} alCerrar={cerrarHoja}>
+        <div className="foot"><button className="b1" type="button" style={{ background: 'var(--bad)' }} disabled={ocupado} onClick={darseDeBaja}>Sí, darme de baja</button><button className="b2" type="button" onClick={cerrarHoja}>Cancelar</button></div>
+      </Hoja>
+    </div>
+  );
+}
