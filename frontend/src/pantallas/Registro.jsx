@@ -8,7 +8,7 @@ export function CampoClave({ id, etiqueta, valor, alCambiar, nueva = false }) {
     <label htmlFor={id}>{etiqueta}</label>
     <span className="clave">
       <input id={id} type={ver ? 'text' : 'password'} autoComplete={nueva ? 'new-password' : 'current-password'}
-        value={valor} onChange={e => alCambiar(e.target.value)} maxLength={72} />
+        value={valor} onChange={e => alCambiar(e.target.value)} maxLength={200} />
       <button type="button" className="icb" onClick={() => setVer(v => !v)} aria-label={ver ? 'Ocultar contraseña' : 'Mostrar contraseña'} aria-pressed={ver}>
         <Icono n={ver ? 'eyeOff' : 'eye'} />
       </button>
@@ -27,8 +27,6 @@ function Marca() {
   );
 }
 
-const reglasClave = c => (c.length < 8 ? 'La contraseña tiene que tener al menos 8 caracteres.'
-  : !/\p{L}/u.test(c) || !/\d/.test(c) ? 'La contraseña tiene que tener letras y números.' : '');
 
 /**
  * Primera pantalla: elegir entre sumarse al club o ingresar, y los dos formularios.
@@ -47,7 +45,7 @@ export function Acceso({ alRegistrar, alIngresar }) {
     if (modo === 'alta') {
       if (!f.nombre.trim()) return setError('Completá tu nombre.');
       if (f.celular.replace(/\D/g, '').length < 8) return setError('Revisá el celular: tiene que tener al menos 8 números.');
-      const m = reglasClave(f.contrasena); if (m) return setError(m);
+      if (!f.contrasena) return setError('Escribí una contraseña.');
       if (f.contrasena !== f.repetir) return setError('Las contraseñas no coinciden.');
       if (!f.acepta) return setError('Para sumarte tenés que aceptar los términos del programa.');
     } else if (!f.celular.trim() || !f.contrasena) return setError('Completá tu celular y tu contraseña.');
@@ -84,7 +82,7 @@ export function Acceso({ alRegistrar, alIngresar }) {
           <input id="regCelular" inputMode="tel" autoComplete="tel" value={f.celular} onChange={e => cambiar('celular')(e.target.value)} />
           <CampoClave id="regClave" etiqueta={modo === 'alta' ? 'Creá una contraseña' : 'Contraseña'} valor={f.contrasena} alCambiar={cambiar('contrasena')} nueva={modo === 'alta'} />
           {modo === 'alta' && <>
-            <small className="note">Mínimo 8 caracteres, con letras y números. La vas a usar para ingresar la próxima vez.</small>
+            <small className="note">La que quieras: la vas a usar para ingresar la próxima vez.</small>
             <CampoClave id="regRepetir" etiqueta="Repetí la contraseña" valor={f.repetir} alCambiar={cambiar('repetir')} nueva />
             <label className="chk"><input type="checkbox" checked={f.acepta} onChange={e => cambiar('acepta')(e.target.checked)} /> Acepto los términos del programa y la política de privacidad (Ley 25.326).</label>
           </>}

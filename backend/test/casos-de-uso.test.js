@@ -190,8 +190,11 @@ test('ingreso con celular y contraseña', async () => {
   await codigoDe(casos.ingresar({ celular: '3515550142', contrasena: 'otra12345' }), 'CREDENCIALES_INVALIDAS');
   await codigoDe(casos.ingresar({ celular: '3519999999', contrasena: 'clave1234' }), 'CREDENCIALES_INVALIDAS');
   await codigoDe(casos.ingresar({ celular: 'x', contrasena: 'clave1234' }), 'CREDENCIALES_INVALIDAS');
-  await codigoDe(casos.registrar({ nombre: 'C', celular: '3515550143', contrasena: 'corta1', aceptaTerminos: true }), 'DATOS_INVALIDOS');
-  await codigoDe(casos.registrar({ nombre: 'C', celular: '3515550143', contrasena: 'soloLetras', aceptaTerminos: true }), 'DATOS_INVALIDOS');
+  // la contraseña no tiene reglas de formato: solo no puede estar vacia
+  await codigoDe(casos.registrar({ nombre: 'C', celular: '3515550143', contrasena: '', aceptaTerminos: true }), 'DATOS_INVALIDOS');
+  await casos.registrar({ nombre: 'C', celular: '3515550143', contrasena: '1', aceptaTerminos: true });
+  await casos.registrar({ nombre: 'D', celular: '3515550144', contrasena: 'perro', aceptaTerminos: true });
+  assert.equal((await casos.ingresar({ celular: '3515550143', contrasena: '1' })).authId, 'u2');
   // cambio de contraseña
   await codigoDe(casos.cambiarContrasena('u1', { actual: 'mal12345', nueva: 'nueva1234' }), 'DATOS_INVALIDOS');
   await casos.cambiarContrasena('u1', { actual: 'clave1234', nueva: 'nueva1234' });

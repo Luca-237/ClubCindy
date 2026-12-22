@@ -51,7 +51,7 @@ Copiar `backend/.env.example` a `backend/.env` y pegar la clave `service_role` (
 
 ## Ingreso de clientes
 
-El cliente se suma con nombre, celular y una contraseña (minimo 8 caracteres, con letras y numeros) y despues ingresa con celular y contraseña. La contraseña se guarda solo como hash scrypt. El backend firma la sesion con `SESION_SECRETO` (en produccion es obligatorio, 32+ caracteres) y dura `SESION_DIAS` (30 por defecto). Tras 5 intentos fallidos con el mismo celular, o 30 desde la misma IP, el ingreso se frena 15 minutos.
+El cliente se suma con nombre, celular y una contraseña (sin reglas de formato: solo no puede estar vacia, hasta 200 caracteres) y despues ingresa con celular y contraseña. La contraseña se guarda solo como hash scrypt. El backend firma la sesion con `SESION_SECRETO` (en produccion es obligatorio, 32+ caracteres) y dura `SESION_DIAS` (30 por defecto). Tras 5 intentos fallidos con el mismo celular, o 30 desde la misma IP, el ingreso se frena 15 minutos.
 
 ## Pantallas
 

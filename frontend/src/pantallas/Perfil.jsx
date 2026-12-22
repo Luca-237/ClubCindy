@@ -83,7 +83,6 @@ export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abr
       <form className="c pff" onSubmit={cambiarClave} noValidate>
         <CampoClave id="pf-actual" etiqueta="Contraseña actual" valor={clave.actual} alCambiar={v => setClave(c => ({ ...c, actual: v }))} />
         <CampoClave id="pf-nueva" etiqueta="Contraseña nueva" valor={clave.nueva} alCambiar={v => setClave(c => ({ ...c, nueva: v }))} nueva />
-        <small className="note">Mínimo 8 caracteres, con letras y números.</small>
         <div className={clave.tipo} role="status">{clave.msg}</div>
         <button className="b1" type="submit" disabled={clave.enviando || !clave.actual || !clave.nueva}>{clave.enviando ? 'Guardando...' : 'Cambiar contraseña'}</button>
       </form>

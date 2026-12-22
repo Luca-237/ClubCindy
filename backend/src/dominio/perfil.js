@@ -24,12 +24,14 @@ export function validarRegistro({ nombre, celular, contrasena, aceptaTerminos })
   return { nombre: n, celular: cel, contrasena: clave };
 }
 
-/** Contraseña: de 8 a 72 caracteres, con al menos una letra y un número. No se recorta ni se cambia. */
+/**
+ * Contraseña: sin reglas de formato (decision de negocio: alcanza con que el cliente la sepa).
+ * Solo se exige que no este vacia y un tope tecnico de 200 caracteres. No se recorta ni se cambia.
+ */
 export function validarContrasena(v, campo = 'contrasena') {
   const c = typeof v === 'string' ? v : '';
-  if (c.length < 8) throw invalido(campo, 'La contraseña tiene que tener al menos 8 caracteres.');
-  if (c.length > 72) throw invalido(campo, 'La contraseña puede tener hasta 72 caracteres.');
-  if (!/\p{L}/u.test(c) || !/\d/.test(c)) throw invalido(campo, 'La contraseña tiene que tener letras y números.');
+  if (!c) throw invalido(campo, 'Escribí una contraseña.');
+  if (c.length > 200) throw invalido(campo, 'La contraseña puede tener hasta 200 caracteres.');
   return c;
 }
 
