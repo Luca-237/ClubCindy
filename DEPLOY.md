@@ -1,4 +1,4 @@
-# Despliegue del Club Cindy (clubcindy.cindy.ar)
+# Despliegue del Club Cindy (https://clubcindy.bagsstore.com.ar)
 
 Decisión (Luca, 2026-12-23): se publica en **Ferozo**, con la API como **Edge Function de Supabase**. Sale como **prueba interna**: escanear no suma puntos hasta que esté el conector con Manager/Odoo (`MODO_GESTION=pendiente`). No difundir a clientes todavía.
 
@@ -9,7 +9,8 @@ Decisión (Luca, 2026-12-23): se publica en **Ferozo**, con la API como **Edge F
 | App (pantallas compiladas) | Ferozo, `public_html/clubcindy` (GIT, repo `Luca-237/ClubCindy`, rama `main`). Solo se sirve la carpeta `publicado/` (lo hace el `.htaccess` de la raíz). |
 | API | Supabase, Edge Function `club`: `https://axsywgcwnkszfvkgntyx.supabase.co/functions/v1/club/api` |
 | Base de datos | Supabase `axsywgcwnkszfvkgntyx` (migraciones 001, 002 y 003) |
-| DNS | Ferozo, zona `cindy.ar`: `clubcindy.cindy.ar` A `200.58.112.97` (el hosting) |
+| Dirección | **`https://clubcindy.bagsstore.com.ar`**: subdominio de Ferozo hacia la carpeta `clubcindy`, con el certificado wildcard `*.bagsstore.com.ar` (válido hasta el 26/02/2027, renovación automática). |
+| Dirección vieja | `clubcindy.cindy.ar` (A `200.58.112.97`): el `.htaccess` la redirige a la oficial. No tiene certificado vigente (ver abajo). |
 
 La API es el mismo código que en desarrollo: `backend/src` se copia dentro de la función con `npm run preparar-funcion`. En la PC sigue andando `npm run dev` con Node.
 
@@ -28,17 +29,16 @@ Una vez por PC: `npx supabase login` (abre el navegador para iniciar sesión en 
 
 El script aplica la migración 003, corre las pruebas, copia el núcleo y sube la función con `--no-verify-jwt`, porque el club usa su propio token de sesión.
 
-## Primera puesta en marcha (orden)
-1. Subir la API (arriba; también aplica la migración 003) y comprobar `.../functions/v1/club/api/salud` -> `{"ok":true}`.
-2. Publicar la app (arriba).
-3. DNS en Ferozo, zona `cindy.ar`:
-   - borrar los CNAME `clubcindy.cindy.ar` y `www.clubcindy.cindy.ar` (apuntan a `cindy.ar`, que hoy es un CNAME a SparkPost);
-   - crear el A `clubcindy.cindy.ar` -> `200.58.112.97`, con el nombre completo.
-4. Certificado SSL. **Bloqueado:** el wildcard `*.cindy.ar` de Ferozo venció el 21/09/2024 y no se renueva. Ferozo marca el dominio como "Dns Externo", porque la raíz `cindy.ar` es un CNAME a `sparkpostmail.com`. El panel solo genera certificados por dominio, no por subdominio. Se destraba sacando ese CNAME de la raíz (ver la pregunta pendiente sobre el correo de cindy.ar) y regenerando el certificado de `cindy.ar`. Sin HTTPS la app abre por http, pero la cámara del escáner no funciona.
+## Primera puesta en marcha
+- [x] App publicada en Ferozo y subdominio `clubcindy.bagsstore.com.ar` creado (2026-12-23).
+- [x] `http` y `clubcindy.cindy.ar` redirigen a `https://clubcindy.bagsstore.com.ar` (2026-12-23).
+- [ ] Subir la API (arriba; también aplica la migración 003) y comprobar que `https://axsywgcwnkszfvkgntyx.supabase.co/functions/v1/club/api/salud` devuelva `{"ok":true}`.
+
+Sobre `cindy.ar`: su wildcard `*.cindy.ar` venció el 21/09/2024 y Ferozo no lo renueva. Lo marca como "Dns Externo" porque la raíz es un CNAME a `sparkpostmail.com`. Por eso el club usa bagsstore. Si algún día se arregla, alcanza con sacar la regla de redirección del `.htaccess` y sumar el origen en `ORIGENES_PERMITIDOS`.
 
 ## Probar
-- `https://clubcindy.cindy.ar` abre la pantalla de acceso.
-- `https://clubcindy.cindy.ar/backend/package.json` tiene que dar 404 (el código no se sirve).
+- `https://clubcindy.bagsstore.com.ar` abre la pantalla de acceso.
+- `https://clubcindy.bagsstore.com.ar/backend/package.json` tiene que dar 404 (el código no se sirve).
 - Crear una cuenta, salir e ingresar de nuevo.
 - Escanear desde un celular: la cámara tiene que pedir permiso. Por ahora la factura no suma puntos (modo `pendiente`).
 - 6 contraseñas mal seguidas para el mismo celular: la sexta responde "Probaste muchas veces".
