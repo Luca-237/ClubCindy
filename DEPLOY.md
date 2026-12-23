@@ -26,16 +26,15 @@ Una vez por PC: `npx supabase login` (abre el navegador para iniciar sesión en 
   - Las de caja y gestión quedan además en `backend\.env.produccion`, que no se sube.
 - **Actualizar:** el mismo comando sin `-ClavesNuevas`. Ojo: volver a generar `SESION_SECRETO` cierra la sesión de todos.
 
-El script corre las pruebas, copia el núcleo y sube la función con `--no-verify-jwt`, porque el club usa su propio token de sesión.
+El script aplica la migración 003, corre las pruebas, copia el núcleo y sube la función con `--no-verify-jwt`, porque el club usa su propio token de sesión.
 
 ## Primera puesta en marcha (orden)
-1. Migración `supabase/migrations/003_intentos_ingreso.sql` en el SQL Editor de Supabase (intentos de ingreso compartidos).
-2. Subir la API (arriba) y comprobar `.../functions/v1/club/api/salud` -> `{"ok":true}`.
-3. Publicar la app (arriba).
-4. DNS en Ferozo, zona `cindy.ar`:
+1. Subir la API (arriba; también aplica la migración 003) y comprobar `.../functions/v1/club/api/salud` -> `{"ok":true}`.
+2. Publicar la app (arriba).
+3. DNS en Ferozo, zona `cindy.ar`:
    - borrar los CNAME `clubcindy.cindy.ar` y `www.clubcindy.cindy.ar` (apuntan a `cindy.ar`, que hoy es un CNAME a SparkPost);
    - crear el A `clubcindy.cindy.ar` -> `200.58.112.97`, con el nombre completo.
-5. Certificado SSL del subdominio en Ferozo, cuando el DNS ya resuelva.
+4. Certificado SSL. **Bloqueado:** el wildcard `*.cindy.ar` de Ferozo venció el 21/09/2024 y no se renueva. Ferozo marca el dominio como "Dns Externo", porque la raíz `cindy.ar` es un CNAME a `sparkpostmail.com`. El panel solo genera certificados por dominio, no por subdominio. Se destraba sacando ese CNAME de la raíz (ver la pregunta pendiente sobre el correo de cindy.ar) y regenerando el certificado de `cindy.ar`. Sin HTTPS la app abre por http, pero la cámara del escáner no funciona.
 
 ## Probar
 - `https://clubcindy.cindy.ar` abre la pantalla de acceso.

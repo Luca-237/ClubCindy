@@ -38,6 +38,10 @@ if ($ClavesNuevas) {
   Write-Host 'Secretos cargados en Supabase (no se muestran).'
 }
 
+# Migraciones de la base que necesita la funcion (se pueden correr de nuevo sin problema).
+npx supabase db query --remote=$ref -f supabase\migrations\003_intentos_ingreso.sql --yes
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo aplicar la migracion 003.' }
+
 npm --prefix backend test
 if ($LASTEXITCODE -ne 0) { throw 'Fallaron las pruebas: no se sube.' }
 npm --prefix backend run preparar-funcion
