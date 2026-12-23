@@ -45,7 +45,7 @@ export function crearClubHttp({ base, sesion }) {
   return {
     /** Alta con contraseña: deja la sesion abierta. */
     async registrar(datos) { const r = await pedir('POST', '/clientes', datos); await sesion.guardar(r.token); return r.cliente; },
-    /** Ingreso con celular y contraseña: deja la sesion abierta. */
+    /** Ingreso con DNI y contraseña: deja la sesion abierta. */
     async ingresar(datos) { const r = await pedir('POST', '/sesiones', datos); await sesion.guardar(r.token); },
     cambiarContrasena: datos => pedir('PATCH', '/yo/contrasena', datos),
     resumen: () => pedir('GET', '/yo'),

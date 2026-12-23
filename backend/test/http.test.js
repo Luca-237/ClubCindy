@@ -30,14 +30,14 @@ test('recorrido completo por HTTP', async () => {
   assert.equal((await pedir('GET', '/yo')).estado, 401);
   assert.equal((await pedir('GET', '/yo', { token: 'cliente-1' })).estado, 401); // token inventado
 
-  const reg = await pedir('POST', '/clientes', { cuerpo: { nombre: 'Carla', celular: '351 555-0142', contrasena: 'clave1234', aceptaTerminos: true } });
+  const reg = await pedir('POST', '/clientes', { cuerpo: { nombre: 'Carla', dni: '15550142', celular: '351 555-0142', contrasena: 'clave1234', aceptaTerminos: true } });
   assert.equal(reg.estado, 201);
   assert.equal(JSON.stringify(reg.datos).includes('scrypt'), false);
-  assert.equal((await pedir('POST', '/clientes', { cuerpo: { nombre: 'Otra', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true } })).estado, 409);
+  assert.equal((await pedir('POST', '/clientes', { cuerpo: { nombre: 'Otra', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true } })).estado, 409);
 
   // ingreso: con la contraseña correcta da un token que sirve; alterado no sirve
-  assert.equal((await pedir('POST', '/sesiones', { cuerpo: { celular: '3515550142', contrasena: 'mala12345' } })).estado, 401);
-  const ses = await pedir('POST', '/sesiones', { cuerpo: { celular: '351 555 0142', contrasena: 'clave1234' } });
+  assert.equal((await pedir('POST', '/sesiones', { cuerpo: { dni: '15550142', contrasena: 'mala12345' } })).estado, 401);
+  const ses = await pedir('POST', '/sesiones', { cuerpo: { dni: '15550142', contrasena: 'clave1234' } });
   assert.equal(ses.estado, 200);
   const tk = ses.datos.token;
   assert.equal((await pedir('GET', '/yo', { token: tk })).datos.cliente.nombre, 'Carla');
@@ -80,9 +80,9 @@ test('produccion no arranca con piezas de prueba', () => {
 });
 
 test('ingreso: frena tras 5 intentos fallidos', async () => {
-  await pedir('POST', '/clientes', { cuerpo: { nombre: 'Lim', celular: '3515557777', contrasena: 'clave1234', aceptaTerminos: true } });
-  for (let i = 0; i < 5; i++) assert.equal((await pedir('POST', '/sesiones', { cuerpo: { celular: '3515557777', contrasena: 'mala12345' } })).estado, 401);
-  const r = await pedir('POST', '/sesiones', { cuerpo: { celular: '3515557777', contrasena: 'clave1234' } });
+  await pedir('POST', '/clientes', { cuerpo: { nombre: 'Lim', dni: '15557777', celular: '3515557777', contrasena: 'clave1234', aceptaTerminos: true } });
+  for (let i = 0; i < 5; i++) assert.equal((await pedir('POST', '/sesiones', { cuerpo: { dni: '15557777', contrasena: 'mala12345' } })).estado, 401);
+  const r = await pedir('POST', '/sesiones', { cuerpo: { dni: '15557777', contrasena: 'clave1234' } });
   assert.equal(r.estado, 429);
 });
 

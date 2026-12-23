@@ -7,7 +7,7 @@ import { leerQrArca, QrInvalido, claveComprobante, nombreComprobante } from '../
 import { crearReglas } from '../dominio/reglas.js';
 import { validarFactura, mensajeCliente } from '../dominio/validacion-factura.js';
 import { generarCodigoCanje, normalizarCodigo, esCodigoValido, vencimientoCodigo, generarNumeroSorteo, proximoSorteo, proximoPremio } from '../dominio/canje.js';
-import { validarRegistro, validarPerfil, validarAvisos, validarContrasena, normalizarCelular, AVISOS_POR_DEFECTO } from '../dominio/perfil.js';
+import { validarRegistro, validarPerfil, validarAvisos, validarContrasena, normalizarDni, AVISOS_POR_DEFECTO } from '../dominio/perfil.js';
 import { FacturaYaUsada, LimiteDiario, SaldoInsuficiente, NumeroOcupado } from './puertos.js';
 
 const noRegistrado = () => new ErrorDominio(CODIGOS.NO_REGISTRADO, 'Todavía no estás registrado en el club.');
@@ -28,27 +28,28 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
 
   return {
     /**
-     * Alta en el club con celular y contraseña.
+     * Alta en el club con DNI, celular y contraseña.
      * @returns {{authId:string, cliente:object}} authId identifica la sesion (lo usa el adaptador de entrada)
      */
     async registrar(datos) {
-      const { nombre, celular, contrasena } = validarRegistro(datos);
+      const { nombre, dni, celular, contrasena } = validarRegistro(datos);
+      if (await clientes.porDni(dni)) throw new ErrorDominio(CODIGOS.YA_REGISTRADO, 'Ya hay una cuenta con ese DNI. Ingresá con tu contraseña.', { campo: 'dni' });
       if (await clientes.porCelular(celular)) throw new ErrorDominio(CODIGOS.YA_REGISTRADO, 'Ya hay una cuenta con ese celular. Ingresá con tu contraseña.', { campo: 'celular' });
       const authId = credenciales.nuevoId();
       const claveHash = await credenciales.hashear(contrasena);
-      const cliente = await clientes.crear({ authId, nombre, celular, claveHash, avisos: { ...AVISOS_POR_DEFECTO }, aceptaTerminosEn: reloj.ahora() });
+      const cliente = await clientes.crear({ authId, nombre, dni, celular, claveHash, avisos: { ...AVISOS_POR_DEFECTO }, aceptaTerminosEn: reloj.ahora() });
       return { authId, cliente };
     },
 
     /**
-     * Ingreso con celular y contraseña. El error es el mismo si no existe el celular o si la clave
+     * Ingreso con DNI y contraseña. El error es el mismo si no existe el DNI o si la clave
      * esta mal, para no revelar quien esta registrado.
      */
-    async ingresar({ celular, contrasena } = {}) {
-      const malo = () => new ErrorDominio(CODIGOS.CREDENCIALES_INVALIDAS, 'Celular o contraseña incorrectos.');
-      let cel;
-      try { cel = normalizarCelular(celular); } catch { throw malo(); }
-      const c = await clientes.porCelular(cel);
+    async ingresar({ dni, contrasena } = {}) {
+      const malo = () => new ErrorDominio(CODIGOS.CREDENCIALES_INVALIDAS, 'DNI o contraseña incorrectos.');
+      let doc;
+      try { doc = normalizarDni(dni); } catch { throw malo(); }
+      const c = await clientes.porDni(doc);
       const hash = c ? await clientes.claveDe(c.id) : null;
       // se verifica igual aunque no exista, para que la respuesta tarde lo mismo
       const ok = await credenciales.verificar(typeof contrasena === 'string' ? contrasena : '', hash);

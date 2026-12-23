@@ -32,9 +32,12 @@ function Marca() {
  * Primera pantalla: elegir entre sumarse al club o ingresar, y los dos formularios.
  * @param {{alRegistrar:(d:object)=>Promise<void>, alIngresar:(d:object)=>Promise<void>}} p
  */
+/** El DNI se manda solo con numeros (se aceptan puntos y espacios al escribirlo). */
+const soloDni = v => v.replace(/[\s.\-]/g, '');
+
 export function Acceso({ alRegistrar, alIngresar }) {
   const [modo, setModo] = useState('inicio'); // inicio | alta | ingreso
-  const [f, setF] = useState({ nombre: '', celular: '', contrasena: '', repetir: '', acepta: false });
+  const [f, setF] = useState({ nombre: '', dni: '', celular: '', contrasena: '', repetir: '', acepta: false });
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
   const cambiar = k => v => setF(x => ({ ...x, [k]: v }));
@@ -44,15 +47,16 @@ export function Acceso({ alRegistrar, alIngresar }) {
     e.preventDefault();
     if (modo === 'alta') {
       if (!f.nombre.trim()) return setError('Completá tu nombre.');
+      if (!/^\d{7,8}$/.test(soloDni(f.dni))) return setError('Revisá el DNI: tiene 7 u 8 números.');
       if (f.celular.replace(/\D/g, '').length < 8) return setError('Revisá el celular: tiene que tener al menos 8 números.');
       if (!f.contrasena) return setError('Escribí una contraseña.');
       if (f.contrasena !== f.repetir) return setError('Las contraseñas no coinciden.');
       if (!f.acepta) return setError('Para sumarte tenés que aceptar los términos del programa.');
-    } else if (!f.celular.trim() || !f.contrasena) return setError('Completá tu celular y tu contraseña.');
+    } else if (!f.dni.trim() || !f.contrasena) return setError('Completá tu DNI y tu contraseña.');
     setEnviando(true); setError('');
     try {
-      if (modo === 'alta') await alRegistrar({ nombre: f.nombre, celular: f.celular, contrasena: f.contrasena, aceptaTerminos: true });
-      else await alIngresar({ celular: f.celular, contrasena: f.contrasena });
+      if (modo === 'alta') await alRegistrar({ nombre: f.nombre, dni: soloDni(f.dni), celular: f.celular, contrasena: f.contrasena, aceptaTerminos: true });
+      else await alIngresar({ dni: soloDni(f.dni), contrasena: f.contrasena });
     } catch (err) { setError(err.message); setEnviando(false); }
   }
 
@@ -62,7 +66,7 @@ export function Acceso({ alRegistrar, alIngresar }) {
       {modo === 'inicio' ? (
         <div className="acc">
           <h3>Te damos la bienvenida al club</h3>
-          <p className="note">Si es tu primera vez, sumate con tu celular. Si ya tenés cuenta, ingresá con tu contraseña.</p>
+          <p className="note">Si es tu primera vez, sumate con tu DNI. Si ya tenés cuenta, ingresá con tu DNI y tu contraseña.</p>
           <div className="foot" style={{ padding: '16px 0 0' }}>
             <button className="b1" type="button" onClick={() => ir('alta')}>Sumarme al club</button>
             <button className="b2" type="button" onClick={() => ir('ingreso')}>Ya tengo cuenta, ingresar</button>
@@ -78,8 +82,13 @@ export function Acceso({ alRegistrar, alIngresar }) {
             <label htmlFor="regNombre">Nombre</label>
             <input id="regNombre" autoComplete="given-name" value={f.nombre} onChange={e => cambiar('nombre')(e.target.value)} />
           </>}
-          <label htmlFor="regCelular">Celular</label>
-          <input id="regCelular" inputMode="tel" autoComplete="tel" value={f.celular} onChange={e => cambiar('celular')(e.target.value)} />
+          <label htmlFor="regDni">DNI</label>
+          <input id="regDni" inputMode="numeric" autoComplete="username" placeholder="Sin puntos" maxLength={10} value={f.dni} onChange={e => cambiar('dni')(e.target.value)} />
+          {modo === 'alta' && <>
+            <label htmlFor="regCelular">Celular (WhatsApp)</label>
+            <input id="regCelular" inputMode="tel" autoComplete="tel" value={f.celular} onChange={e => cambiar('celular')(e.target.value)} />
+            <small className="note">Para avisarte de tus puntos, códigos y sorteos.</small>
+          </>}
           <CampoClave id="regClave" etiqueta={modo === 'alta' ? 'Creá una contraseña' : 'Contraseña'} valor={f.contrasena} alCambiar={cambiar('contrasena')} nueva={modo === 'alta'} />
           {modo === 'alta' && <>
             <small className="note">La que quieras: la vas a usar para ingresar la próxima vez.</small>

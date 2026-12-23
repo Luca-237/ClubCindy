@@ -8,9 +8,9 @@ import { FacturaYaUsada, LimiteDiario, SaldoInsuficiente, NumeroOcupado } from '
 
 const aCliente = f => f && ({
   id: f.id, authId: f.auth_id, nombre: f.nombre, apellido: f.apellido, celular: f.celular, email: f.email,
-  dniCuit: f.dni_cuit, nacimiento: f.nacimiento, avisos: f.avisos, saldo: f.saldo, aceptaTerminosEn: new Date(f.acepta_terminos_en)
+  dni: f.dni, nacimiento: f.nacimiento, avisos: f.avisos, saldo: f.saldo, aceptaTerminosEn: new Date(f.acepta_terminos_en)
 });
-const CAMPOS_CLIENTE = { nombre: 'nombre', apellido: 'apellido', celular: 'celular', email: 'email', dniCuit: 'dni_cuit', nacimiento: 'nacimiento', avisos: 'avisos' };
+const CAMPOS_CLIENTE = { nombre: 'nombre', apellido: 'apellido', celular: 'celular', email: 'email', nacimiento: 'nacimiento', avisos: 'avisos' };
 
 const aCodigo = f => f && ({
   codigo: f.codigo, clienteId: f.cliente_id, premioId: f.premio_id, premioNombre: f.premio_nombre, premioDescripcion: f.premio_descripcion,
@@ -52,10 +52,11 @@ export function crearSupabase(sb) {
   const clientes = {
     async porId(id) { return aCliente(await q('clientes', sb.from('clientes').select('*').eq('id', id).maybeSingle())); },
     async porAuthId(authId) { return aCliente(await q('clientes', sb.from('clientes').select('*').eq('auth_id', authId).maybeSingle())); },
+    async porDni(dni) { return aCliente(await q('clientes', sb.from('clientes').select('*').eq('dni', dni).maybeSingle())); },
     async porCelular(celular) { return aCliente(await q('clientes', sb.from('clientes').select('*').eq('celular', celular).maybeSingle())); },
     async crear(d) {
       return aCliente(await q('clientes', sb.from('clientes').insert({
-        auth_id: d.authId, nombre: d.nombre, celular: d.celular, clave_hash: d.claveHash ?? null, avisos: d.avisos, acepta_terminos_en: iso(d.aceptaTerminosEn)
+        auth_id: d.authId, nombre: d.nombre, dni: d.dni, celular: d.celular, clave_hash: d.claveHash ?? null, avisos: d.avisos, acepta_terminos_en: iso(d.aceptaTerminosEn)
       }).select('*').single()));
     },
     async actualizar(id, cambios) {

@@ -93,13 +93,16 @@ test('codigos de canje sin caracteres confusos', () => {
 });
 
 test('perfil: valida y normaliza', () => {
-  assert.deepEqual(validarRegistro({ nombre: '  Carla  ', celular: '351 555-0142', contrasena: 'clave1234', aceptaTerminos: true }), { nombre: 'Carla', celular: '3515550142', contrasena: 'clave1234' });
-  assert.equal(validarRegistro({ nombre: 'Carla', celular: '3515550142', contrasena: '1234', aceptaTerminos: true }).contrasena, '1234');
-  assert.throws(() => validarRegistro({ nombre: 'Carla', celular: '3515550142', contrasena: '', aceptaTerminos: true }), /contraseña/);
-  assert.throws(() => validarRegistro({ nombre: 'Carla', celular: '351', contrasena: 'clave1234', aceptaTerminos: true }), /celular/);
-  assert.throws(() => validarRegistro({ nombre: 'Carla', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: false }));
-  assert.deepEqual(validarPerfil({ dniCuit: '30.123.456', email: 'A@B.COM' }), { dniCuit: '30123456', email: 'a@b.com' });
+  const base = { nombre: 'Carla', dni: '30123456', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true };
+  assert.deepEqual(validarRegistro({ ...base, nombre: '  Carla  ', dni: '30.123.456', celular: '351 555-0142' }), { nombre: 'Carla', dni: '30123456', celular: '3515550142', contrasena: 'clave1234' });
+  assert.equal(validarRegistro({ ...base, dni: '7123456' }).dni, '7123456');
+  assert.equal(validarRegistro({ ...base, contrasena: '1234' }).contrasena, '1234');
+  assert.throws(() => validarRegistro({ ...base, contrasena: '' }), /contraseña/);
+  assert.throws(() => validarRegistro({ ...base, celular: '351' }), /celular/);
+  for (const malo of ['', '123456', '123456789', '20301234567', '30a23456', undefined]) assert.throws(() => validarRegistro({ ...base, dni: malo }), /DNI/);
+  assert.throws(() => validarRegistro({ ...base, aceptaTerminos: false }));
+  // El DNI no se cambia desde el perfil: se ignora si llega.
+  assert.deepEqual(validarPerfil({ dni: '99999999', email: 'A@B.COM' }), { email: 'a@b.com' });
   assert.throws(() => validarPerfil({ email: 'carla@' }), /email/);
-  assert.throws(() => validarPerfil({ dniCuit: '123' }), /DNI/);
   assert.throws(() => validarPerfil({ nacimiento: '2030-01-01' }, { hoy: '2026-12-22' }));
 });

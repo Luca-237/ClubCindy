@@ -50,6 +50,8 @@ button.av{border:0;cursor:pointer;font:700 16px Inter,sans-serif;padding:0;trans
 .pff label{font-size:13px;color:var(--am);margin-top:8px}
 .pff input{width:100%;min-height:44px;border:1px solid var(--al);border-radius:8px;padding:10px 12px;font:400 15px Inter,sans-serif}
 .pff input:focus{outline:2px solid var(--or);outline-offset:-1px}
+.pff input.fijo{background:var(--card);color:var(--mut);cursor:default}
+.pff input.fijo:focus{outline:none}
 .pff .err{color:var(--bad);font-size:13px;min-height:18px}
 .pff .ok{color:var(--ok);font-size:13px;min-height:18px}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--al);border-radius:10px;padding:4px;margin:4px 16px 14px}

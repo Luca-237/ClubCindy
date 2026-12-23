@@ -31,11 +31,13 @@ const codigoDe = async (p, codigo) => { try { await p; } catch (e) { assert.ok(e
 test('registro y resumen', async () => {
   const { casos } = armarPrueba();
   await codigoDe(casos.resumen('u1'), 'NO_REGISTRADO');
-  const { cliente: c, authId } = await casos.registrar({ nombre: 'Carla', celular: '351 555-0142', contrasena: 'clave1234', aceptaTerminos: true });
+  const { cliente: c, authId } = await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '351 555-0142', contrasena: 'clave1234', aceptaTerminos: true });
   assert.equal(c.saldo, 0);
   assert.equal(authId, 'u1');
-  await codigoDe(casos.registrar({ nombre: 'Carla', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true }), 'YA_REGISTRADO');
-  await codigoDe(casos.registrar({ nombre: 'Otra', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true }), 'YA_REGISTRADO');
+  await codigoDe(casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true }), 'YA_REGISTRADO');
+  await codigoDe(casos.registrar({ nombre: 'Otra', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true }), 'YA_REGISTRADO');
+  // Otro DNI con el mismo celular tampoco: el celular sigue siendo unico.
+  await codigoDe(casos.registrar({ nombre: 'Otra', dni: '22333444', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true }), 'YA_REGISTRADO');
   const r = await casos.resumen('u1');
   assert.equal(r.proximoPremio.id, 'd10');
   assert.equal(r.sorteo.fecha.toISOString(), '2026-12-31T23:00:00.000Z');
@@ -43,7 +45,7 @@ test('registro y resumen', async () => {
 
 test('escanear: suma una sola vez y deja registro', async () => {
   const { casos, mem, qr } = armarPrueba();
-  await casos.registrar({ nombre: 'Carla', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
+  await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
   const r = await casos.escanear('u1', qr(0));
   assert.equal(r.ok, true);
   assert.equal(r.puntos, 48);
@@ -57,15 +59,15 @@ test('escanear: suma una sola vez y deja registro', async () => {
 
 test('escanear: otro cliente tampoco puede usar la misma factura', async () => {
   const { casos, qr } = armarPrueba();
-  await casos.registrar({ nombre: 'A', celular: '3515550001', contrasena: 'clave1234', aceptaTerminos: true });
-  await casos.registrar({ nombre: 'B', celular: '3515550002', contrasena: 'clave1234', aceptaTerminos: true });
+  await casos.registrar({ nombre: 'A', dni: '15550001', celular: '3515550001', contrasena: 'clave1234', aceptaTerminos: true });
+  await casos.registrar({ nombre: 'B', dni: '15550002', celular: '3515550002', contrasena: 'clave1234', aceptaTerminos: true });
   assert.equal((await casos.escanear('u1', qr(1))).ok, true);
   assert.equal((await casos.escanear('u2', qr(1))).controlFallido, 'no_usada');
 });
 
 test('escanear: rechazos', async () => {
   const { casos, qr } = armarPrueba();
-  await casos.registrar({ nombre: 'Carla', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
+  await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
   assert.equal((await casos.escanear('u1', 'hola')).controlFallido, 'lectura');
   assert.equal((await casos.escanear('u1', qr(0, { cuit: 30000000007 }))).controlFallido, 'emisor');
   assert.equal((await casos.escanear('u1', qr(0, { ptoVta: 3 }))).controlFallido, 'punto_venta');
@@ -78,7 +80,7 @@ test('escanear: rechazos', async () => {
 
 test('escanear: limite diario, tambien si dos escaneos llegan a la vez', async () => {
   const { casos, mem, qr } = armarPrueba();
-  await casos.registrar({ nombre: 'Carla', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
+  await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
   mem._db.reglas.facturasPorDia = 1;
   const [a, b] = await Promise.all([casos.escanear('u1', qr(0)), casos.escanear('u1', qr(1))]);
   assert.deepEqual([a.ok, b.ok].sort(), [false, true]);
@@ -87,7 +89,7 @@ test('escanear: limite diario, tambien si dos escaneos llegan a la vez', async (
 
 test('escanear: la misma factura dos veces a la vez suma una sola vez', async () => {
   const { casos, qr } = armarPrueba();
-  await casos.registrar({ nombre: 'Carla', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
+  await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
   const rs = await Promise.all([casos.escanear('u1', qr(0)), casos.escanear('u1', qr(0)), casos.escanear('u1', qr(0))]);
   assert.equal(rs.filter(r => r.ok).length, 1);
   assert.equal((await casos.resumen('u1')).saldo, 48);
@@ -95,7 +97,7 @@ test('escanear: la misma factura dos veces a la vez suma una sola vez', async ()
 
 test('canje, caja y vencimiento', async () => {
   const { casos, qr, avanzar } = armarPrueba();
-  await casos.registrar({ nombre: 'Carla', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
+  await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
   await codigoDe(casos.canjear('u1', 'd10'), 'SALDO_INSUFICIENTE');
   await casos.escanear('u1', qr(1)); // 126 pts
   await codigoDe(casos.canjear('u1', 'nada'), 'PREMIO_INEXISTENTE');
@@ -120,7 +122,7 @@ test('canje, caja y vencimiento', async () => {
 
 test('codigo vencido devuelve puntos y la caja no lo acepta', async () => {
   const { casos, qr, avanzar } = armarPrueba();
-  await casos.registrar({ nombre: 'Carla', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
+  await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
   await casos.escanear('u1', qr(1)); // 126
   const c = await casos.canjear('u1', 'd10'); // 26
   avanzar(31 * 60_000);
@@ -132,7 +134,7 @@ test('codigo vencido devuelve puntos y la caja no lo acepta', async () => {
 
 test('sorteo: numeros distintos y descuenta puntos', async () => {
   const { casos, qr } = armarPrueba();
-  await casos.registrar({ nombre: 'Carla', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
+  await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
   await casos.escanear('u1', qr(1)); // 126
   const a = await casos.comprarNumeroSorteo('u1');
   const b = await casos.comprarNumeroSorteo('u1');
@@ -144,7 +146,7 @@ test('sorteo: numeros distintos y descuenta puntos', async () => {
 
 test('nota de credito: descuenta y puede dejar saldo negativo', async () => {
   const { casos, qr } = armarPrueba();
-  await casos.registrar({ nombre: 'Carla', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
+  await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
   await casos.escanear('u1', qr(1)); // 126
   await casos.canjear('u1', 'd10');  // 26
   const r = await casos.registrarNotaCredito({ cuit: '30714559261', ptoVta: 12, tipoCmp: 6, nroCmp: 4498 });
@@ -155,8 +157,8 @@ test('nota de credito: descuenta y puede dejar saldo negativo', async () => {
 
 test('perfil, avisos y baja', async () => {
   const { casos, qr } = armarPrueba();
-  await casos.registrar({ nombre: 'Carla', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
-  await casos.registrar({ nombre: 'Otra', celular: '3515550999', contrasena: 'clave1234', aceptaTerminos: true });
+  await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
+  await casos.registrar({ nombre: 'Otra', dni: '15550999', celular: '3515550999', contrasena: 'clave1234', aceptaTerminos: true });
   const p = await casos.actualizarPerfil('u1', { nombre: 'Carlita', apellido: 'Gómez', email: 'C@MAIL.COM' });
   assert.equal(p.email, 'c@mail.com');
   await codigoDe(casos.actualizarPerfil('u1', { celular: '3515550999' }), 'YA_REGISTRADO');
@@ -169,7 +171,7 @@ test('perfil, avisos y baja', async () => {
   await casos.darseDeBaja('u1');
   await codigoDe(casos.resumen('u1'), 'NO_REGISTRADO');
   // la factura sigue marcada como usada aunque el cliente se haya ido
-  await casos.registrar({ nombre: 'Carla', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
+  await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
   assert.equal((await casos.escanear('u3', qr(0))).controlFallido, 'no_usada');
 });
 
@@ -177,29 +179,32 @@ test('si falla el sistema de gestion, no se suman puntos y el error sube', async
   const mem = crearMemoria();
   const casos = crearCasosDeUso({ ...mem, gestion: { buscarComprobante: async () => { throw new Error('caido'); } },
     credenciales: { nuevoId: () => 'u1', hashear: async c => c, verificar: async () => true }, reloj: { ahora: () => AHORA }, azar: { siguiente: Math.random } });
-  await casos.registrar({ nombre: 'Carla', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
+  await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
   const f = facturasDeEjemplo(AHORA)[0];
   await assert.rejects(casos.escanear('u1', armarQrArca({ fecha: f.fecha, cuit: 30714559261, ptoVta: 12, tipoCmp: 6, nroCmp: f.nroCmp, importe: f.importe, codAut: Number(f.cae) })), /caido/);
   assert.equal((await casos.resumen('u1')).saldo, 0);
 });
 
-test('ingreso con celular y contraseña', async () => {
+test('ingreso con DNI y contraseña', async () => {
   const { casos } = armarPrueba();
-  await casos.registrar({ nombre: 'Carla', celular: '351 555-0142', contrasena: 'clave1234', aceptaTerminos: true });
-  assert.equal((await casos.ingresar({ celular: '3515550142', contrasena: 'clave1234' })).authId, 'u1');
-  await codigoDe(casos.ingresar({ celular: '3515550142', contrasena: 'otra12345' }), 'CREDENCIALES_INVALIDAS');
-  await codigoDe(casos.ingresar({ celular: '3519999999', contrasena: 'clave1234' }), 'CREDENCIALES_INVALIDAS');
-  await codigoDe(casos.ingresar({ celular: 'x', contrasena: 'clave1234' }), 'CREDENCIALES_INVALIDAS');
+  await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '351 555-0142', contrasena: 'clave1234', aceptaTerminos: true });
+  assert.equal((await casos.ingresar({ dni: '15550142', contrasena: 'clave1234' })).authId, 'u1');
+  await codigoDe(casos.ingresar({ dni: '15550142', contrasena: 'otra12345' }), 'CREDENCIALES_INVALIDAS');
+  await codigoDe(casos.ingresar({ dni: '19999999', contrasena: 'clave1234' }), 'CREDENCIALES_INVALIDAS');
+  // Con el celular ya no se ingresa.
+  await codigoDe(casos.ingresar({ celular: '3515550142', contrasena: 'clave1234' }), 'CREDENCIALES_INVALIDAS');
+  assert.equal((await casos.ingresar({ dni: '15.550.142', contrasena: 'clave1234' })).authId, 'u1');
+  await codigoDe(casos.ingresar({ dni: 'x', contrasena: 'clave1234' }), 'CREDENCIALES_INVALIDAS');
   // la contraseña no tiene reglas de formato: solo no puede estar vacia
-  await codigoDe(casos.registrar({ nombre: 'C', celular: '3515550143', contrasena: '', aceptaTerminos: true }), 'DATOS_INVALIDOS');
-  await casos.registrar({ nombre: 'C', celular: '3515550143', contrasena: '1', aceptaTerminos: true });
-  await casos.registrar({ nombre: 'D', celular: '3515550144', contrasena: 'perro', aceptaTerminos: true });
-  assert.equal((await casos.ingresar({ celular: '3515550143', contrasena: '1' })).authId, 'u2');
+  await codigoDe(casos.registrar({ nombre: 'C', dni: '15550143', celular: '3515550143', contrasena: '', aceptaTerminos: true }), 'DATOS_INVALIDOS');
+  await casos.registrar({ nombre: 'C', dni: '15550143', celular: '3515550143', contrasena: '1', aceptaTerminos: true });
+  await casos.registrar({ nombre: 'D', dni: '15550144', celular: '3515550144', contrasena: 'perro', aceptaTerminos: true });
+  assert.equal((await casos.ingresar({ dni: '15550143', contrasena: '1' })).authId, 'u2');
   // cambio de contraseña
   await codigoDe(casos.cambiarContrasena('u1', { actual: 'mal12345', nueva: 'nueva1234' }), 'DATOS_INVALIDOS');
   await casos.cambiarContrasena('u1', { actual: 'clave1234', nueva: 'nueva1234' });
-  await codigoDe(casos.ingresar({ celular: '3515550142', contrasena: 'clave1234' }), 'CREDENCIALES_INVALIDAS');
-  assert.equal((await casos.ingresar({ celular: '3515550142', contrasena: 'nueva1234' })).authId, 'u1');
+  await codigoDe(casos.ingresar({ dni: '15550142', contrasena: 'clave1234' }), 'CREDENCIALES_INVALIDAS');
+  assert.equal((await casos.ingresar({ dni: '15550142', contrasena: 'nueva1234' })).authId, 'u1');
   // el hash nunca sale en los datos del cliente
   assert.equal(JSON.stringify(await casos.resumen('u1')).includes('h:'), false);
 });

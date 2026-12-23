@@ -51,7 +51,7 @@ Copiar `backend/.env.example` a `backend/.env` y pegar la clave `service_role` (
 
 ## Ingreso de clientes
 
-El cliente se suma con nombre, celular y una contraseña (sin reglas de formato: solo no puede estar vacia, hasta 200 caracteres) y despues ingresa con celular y contraseña. La contraseña se guarda solo como hash scrypt. El backend firma la sesion con `SESION_SECRETO` (en produccion es obligatorio, 32+ caracteres) y dura `SESION_DIAS` (30 por defecto). Tras 5 intentos fallidos con el mismo celular, o 30 desde la misma IP, el ingreso se frena 15 minutos.
+El cliente se suma con nombre, DNI, celular y una contraseña (sin reglas de formato: solo no puede estar vacia, hasta 200 caracteres) y despues ingresa con DNI y contraseña. El DNI (7 u 8 numeros, unico) identifica al cliente y no se cambia desde el perfil; el celular sigue siendo obligatorio y unico, como contacto para los avisos. La contraseña se guarda solo como hash scrypt. El backend firma la sesion con `SESION_SECRETO` (en produccion es obligatorio, 32+ caracteres) y dura `SESION_DIAS` (30 por defecto). Tras 5 intentos fallidos con el mismo DNI, o 30 desde la misma IP, el ingreso se frena 15 minutos.
 
 ## Pantallas
 
@@ -59,6 +59,6 @@ La app se adapta al ancho: en el celular es como el prototipo; desde 768 px la b
 
 ## Pendiente
 
-- Recuperar la contraseña olvidada (codigo por WhatsApp o SMS). Hoy no hay forma: el cliente tendria que crear otra cuenta con otro celular.
+- Recuperar la contraseña olvidada (codigo por WhatsApp o SMS). Hoy no hay forma, y como el DNI es unico el cliente tampoco puede crear otra cuenta: hay que resolverlo a mano en la base.
 - Adaptador del sistema de gestion (Manager / Odoo) para confirmar que la factura existe. Hasta tenerlo, en produccion las facturas se rechazan.
 - Pantalla de caja para validar los codigos (la API ya existe: `/api/caja/codigos/:codigo`).

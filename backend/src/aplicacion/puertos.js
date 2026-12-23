@@ -11,7 +11,7 @@
  * @property {string|null} apellido
  * @property {string} celular
  * @property {string|null} email
- * @property {string|null} dniCuit
+ * @property {string} dni
  * @property {string|null} nacimiento
  * @property {{puntos:boolean, sorteos:boolean, codigos:boolean, promociones:boolean}} avisos
  * @property {number} saldo
@@ -19,7 +19,7 @@
 
 export const PUERTOS = Object.freeze({
   /** Datos de clientes. */
-  clientes: ['porId', 'porAuthId', 'porCelular', 'crear', 'actualizar', 'borrar', 'claveDe', 'guardarClave'],
+  clientes: ['porId', 'porAuthId', 'porCelular', 'porDni', 'crear', 'actualizar', 'borrar', 'claveDe', 'guardarClave'],
 
   /** Contraseñas e identificadores: nunca se guarda la contraseña, solo su hash. */
   credenciales: ['nuevoId', 'hashear', 'verificar'],

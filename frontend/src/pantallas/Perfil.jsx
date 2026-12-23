@@ -17,7 +17,7 @@ export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abr
 
   useEffect(() => {
     if (abierto) {
-      setF({ nombre: cliente.nombre, apellido: cliente.apellido ?? '', celular: cliente.celular, email: cliente.email ?? '', dniCuit: cliente.dniCuit ?? '', nacimiento: cliente.nacimiento ?? '' });
+      setF({ nombre: cliente.nombre, apellido: cliente.apellido ?? '', celular: cliente.celular, email: cliente.email ?? '', nacimiento: cliente.nacimiento ?? '' });
       setMsg({ tipo: 'err', texto: '' });
       setClave({ actual: '', nueva: '', msg: '', tipo: 'err', enviando: false });
     }
@@ -64,7 +64,7 @@ export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abr
       <div className="pfw">
       <div className="c pfc">
         <span className="big">{(cliente.nombre[0] || '?').toUpperCase()}</span>
-        <span><b>{cliente.nombre}{cliente.apellido ? ' ' + cliente.apellido : ''}</b><small>{cliente.celular} · {saldo} pts</small></span>
+        <span><b>{cliente.nombre}{cliente.apellido ? ' ' + cliente.apellido : ''}</b><small>DNI {cliente.dni} · {saldo} pts</small></span>
       </div>
 
       <div className="secp">Datos personales</div>
@@ -73,8 +73,9 @@ export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abr
         {campo('apellido', 'Apellido', { autoComplete: 'family-name' })}
         {campo('celular', 'Celular (WhatsApp)', { inputMode: 'tel', autoComplete: 'tel' })}
         {campo('email', 'Email (opcional)', { type: 'email', inputMode: 'email', autoComplete: 'email' })}
-        {campo('dniCuit', 'DNI o CUIT (opcional)', { inputMode: 'numeric' })}
-        <small className="note">Si la factura sale a tu nombre, con esto la reconocemos más rápido.</small>
+        <label htmlFor="pf-dni">DNI</label>
+        <input id="pf-dni" value={cliente.dni ?? ''} readOnly aria-readonly="true" className="fijo" />
+        <small className="note">Es con lo que ingresás al club, por eso no se puede cambiar.</small>
         {campo('nacimiento', 'Fecha de nacimiento (opcional)', { type: 'date' })}
         <small className="note">Para mandarte un regalo en tu cumpleaños.</small>
         <div className={msg.tipo} role="status">{msg.texto}</div>

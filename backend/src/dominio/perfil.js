@@ -15,13 +15,21 @@ export function normalizarCelular(v) {
   return n;
 }
 
-export function validarRegistro({ nombre, celular, contrasena, aceptaTerminos }) {
+/** DNI argentino: 7 u 8 numeros (se aceptan puntos y espacios). Es el identificador del cliente. */
+export function normalizarDni(v) {
+  const n = String(v ?? '').replace(/[\s.\-]/g, '');
+  if (!/^\d{7,8}$/.test(n)) throw invalido('dni', 'Revisá el DNI: tiene 7 u 8 números.');
+  return n;
+}
+
+export function validarRegistro({ nombre, dni, celular, contrasena, aceptaTerminos }) {
   const n = texto(nombre, 60);
   if (!n) throw invalido('nombre', 'Completá tu nombre.');
+  const documento = normalizarDni(dni);
   const cel = normalizarCelular(celular);
   const clave = validarContrasena(contrasena);
   if (aceptaTerminos !== true) throw invalido('aceptaTerminos', 'Para sumarte tenés que aceptar los términos del programa.');
-  return { nombre: n, celular: cel, contrasena: clave };
+  return { nombre: n, dni: documento, celular: cel, contrasena: clave };
 }
 
 /**
@@ -52,11 +60,7 @@ export function validarPerfil(datos, { hoy } = {}) {
     if (e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw invalido('email', 'El email no parece válido.');
     out.email = e || null;
   }
-  if ('dniCuit' in datos) {
-    const d = String(datos.dniCuit ?? '').replace(/\D/g, '');
-    if (d && ![7, 8, 11].includes(d.length)) throw invalido('dniCuit', 'El DNI tiene 7 u 8 números y el CUIT 11.');
-    out.dniCuit = d || null;
-  }
+  // El DNI no se cambia desde el perfil: es con lo que el cliente ingresa y lo que identifica sus puntos.
   if ('nacimiento' in datos) {
     const f = datos.nacimiento || null;
     if (f && (!esFechaValida(f) || (hoy && f > hoy) || f < '1900-01-01')) throw invalido('nacimiento', 'La fecha de nacimiento no es válida.');

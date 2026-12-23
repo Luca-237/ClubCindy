@@ -74,18 +74,18 @@ export function crearManejador({ casos, identidad, config, intentos, registro = 
       return json(201, { token: identidad.emitir(authId), cliente: c });
     }],
     ['POST', '/sesiones', async ({ cuerpo, ip }) => {
-      // Por celular (no depende de la IP, que se puede falsear) y, aparte, por IP.
-      const cel = 'cel:' + String(cuerpo?.celular ?? '').replace(/\D/g, '');
+      // Por DNI (no depende de la IP, que se puede falsear) y, aparte, por IP.
+      const doc = 'dni:' + String(cuerpo?.dni ?? '').replace(/\D/g, '');
       const dir = 'ip:' + ip;
-      if (await intentos.bloqueado(cel, 5) || await intentos.bloqueado(dir, 30)) {
+      if (await intentos.bloqueado(doc, 5) || await intentos.bloqueado(dir, 30)) {
         throw new ErrorDominio(CODIGOS.DEMASIADOS_INTENTOS, 'Probaste muchas veces. Esperá 15 minutos y volvé a intentar.');
       }
       try {
         const { authId } = await casos.ingresar(cuerpo);
-        await intentos.limpiar(cel);
+        await intentos.limpiar(doc);
         return json(200, { token: identidad.emitir(authId) });
       } catch (e) {
-        if (e instanceof ErrorDominio && e.codigo === CODIGOS.CREDENCIALES_INVALIDAS) { await intentos.fallo(cel); await intentos.fallo(dir); }
+        if (e instanceof ErrorDominio && e.codigo === CODIGOS.CREDENCIALES_INVALIDAS) { await intentos.fallo(doc); await intentos.fallo(dir); }
         throw e;
       }
     }],

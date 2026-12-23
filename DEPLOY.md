@@ -27,7 +27,7 @@ Una vez por PC: `npx supabase login` (abre el navegador para iniciar sesión en 
   - Las de caja y gestión quedan además en `backend\.env.produccion`, que no se sube.
 - **Actualizar:** el mismo comando sin `-ClavesNuevas`. Ojo: volver a generar `SESION_SECRETO` cierra la sesión de todos.
 
-El script aplica las migraciones 003 y 004, corre las pruebas, copia el núcleo y sube la función con `--no-verify-jwt`, porque el club usa su propio token de sesión.
+El script aplica las migraciones 003, 004 y 005, corre las pruebas, copia el núcleo y sube la función con `--no-verify-jwt`, porque el club usa su propio token de sesión.
 
 ## Primera puesta en marcha
 - [x] App publicada en Ferozo y subdominio `clubcindy.bagsstore.com.ar` creado (2026-12-23).
@@ -44,11 +44,11 @@ Sobre `cindy.ar`: su wildcard `*.cindy.ar` venció el 21/09/2024 y Ferozo no lo 
 - `https://clubcindy.bagsstore.com.ar/backend/package.json` tiene que dar 404 (el código no se sirve).
 - Crear una cuenta, salir e ingresar de nuevo.
 - Escanear desde un celular: la cámara tiene que pedir permiso. Por ahora la factura no suma puntos (modo `pendiente`).
-- 6 contraseñas mal seguidas para el mismo celular: la sexta responde "Probaste muchas veces".
+- 6 contraseñas mal seguidas para el mismo DNI: la sexta responde "Probaste muchas veces".
 
 ## Diferencias con correr la API en un servidor propio
 - **Vencimiento de códigos:** no hay tarea "cada minuto". Los códigos vencidos se devuelven aprovechando los pedidos que llegan, como mucho una vez por minuto.
-- **Límite de intentos:** vive en la base (tabla `intentos_ingreso`) y no en memoria. Se cuenta por celular (5 en 15 minutos) y por IP (30).
+- **Límite de intentos:** vive en la base (tabla `intentos_ingreso`) y no en memoria. Se cuenta por DNI (5 en 15 minutos) y por IP (30).
 
 ## Pendiente
 - Conector con Manager/Odoo para validar facturas reales (hasta entonces `MODO_GESTION=pendiente`).

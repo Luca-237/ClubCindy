@@ -36,10 +36,11 @@ export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES } = {}) 
   const clientes = {
     async porId(id) { return copia(cliente(id) ?? null); },
     async porAuthId(authId) { return copia([...db.clientes.values()].find(c => c.authId === authId) ?? null); },
+    async porDni(dni) { return copia([...db.clientes.values()].find(c => c.dni === dni) ?? null); },
     async porCelular(celular) { return copia([...db.clientes.values()].find(c => c.celular === celular) ?? null); },
     async crear(d) {
       const c = { id: randomUUID(), authId: d.authId, nombre: d.nombre, apellido: null, celular: d.celular, email: null,
-        dniCuit: null, nacimiento: null, avisos: { ...d.avisos }, saldo: 0, aceptaTerminosEn: d.aceptaTerminosEn };
+        dni: d.dni, nacimiento: null, avisos: { ...d.avisos }, saldo: 0, aceptaTerminosEn: d.aceptaTerminosEn };
       db.clientes.set(c.id, c);
       if (d.claveHash) db.claves.set(c.id, d.claveHash);
       return copia(c);
