@@ -27,12 +27,15 @@ Una vez por PC: `npx supabase login` (abre el navegador para iniciar sesión en 
   - Las de caja y gestión quedan además en `backend\.env.produccion`, que no se sube.
 - **Actualizar:** el mismo comando sin `-ClavesNuevas`. Ojo: volver a generar `SESION_SECRETO` cierra la sesión de todos.
 
-El script aplica la migración 003, corre las pruebas, copia el núcleo y sube la función con `--no-verify-jwt`, porque el club usa su propio token de sesión.
+El script aplica las migraciones 003 y 004, corre las pruebas, copia el núcleo y sube la función con `--no-verify-jwt`, porque el club usa su propio token de sesión.
 
 ## Primera puesta en marcha
 - [x] App publicada en Ferozo y subdominio `clubcindy.bagsstore.com.ar` creado (2026-12-23).
 - [x] `http` y `clubcindy.cindy.ar` redirigen a `https://clubcindy.bagsstore.com.ar` (2026-12-23).
-- [ ] Subir la API (arriba; también aplica la migración 003) y comprobar que `https://axsywgcwnkszfvkgntyx.supabase.co/functions/v1/club/api/salud` devuelva `{"ok":true}`.
+- [x] API subida como Edge Function `club` y migraciones 003 y 004 aplicadas (2026-12-23). `.../functions/v1/club/api/salud` devuelve `{"ok":true}`.
+  - La CLI busca `index.ts` como punto de entrada: `supabase/functions/club/index.ts` solo importa `index.js`.
+  - La migración 004 le da permisos a `service_role`. Los proyectos nuevos de Supabase ya no los dan solos; sin ella, todo lo que usa la base da 503 (`permission denied`).
+  - Errores de la función: `npx supabase logs --remote=axsywgcwnkszfvkgntyx --service functions --level error --since 1h`. El `id` que devuelve un 503 aparece al principio del mensaje.
 
 Sobre `cindy.ar`: su wildcard `*.cindy.ar` venció el 21/09/2024 y Ferozo no lo renueva. Lo marca como "Dns Externo" porque la raíz es un CNAME a `sparkpostmail.com`. Por eso el club usa bagsstore. Si algún día se arregla, alcanza con sacar la regla de redirección del `.htaccess` y sumar el origen en `ORIGENES_PERMITIDOS`.
 
