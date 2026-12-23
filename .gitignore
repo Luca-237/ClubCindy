@@ -3,3 +3,10 @@ dist/
 .env
 .env.*
 !.env.example
+
+# copia generada por npm run preparar-funcion
+supabase/functions/club/nucleo/
+
+# frontend/.env.production no tiene secretos (solo la URL publica de la API)
+!frontend/.env.production
+supabase/.temp/

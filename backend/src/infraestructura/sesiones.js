@@ -3,6 +3,7 @@
 // Si se cambia SESION_SECRETO, todas las sesiones abiertas se cierran.
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { Buffer } from 'node:buffer';
 
 const b64 = s => Buffer.from(s).toString('base64url');
 

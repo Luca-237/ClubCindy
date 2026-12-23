@@ -1,7 +1,9 @@
 // Limite de intentos fallidos (para el ingreso): frena a quien prueba contraseñas.
-// Vive en memoria del proceso: alcanza con un solo servidor. Con varios, pasarlo a la base.
+// Esta version vive en memoria del proceso: sirve para desarrollo y pruebas.
+// En la Edge Function cada instancia tiene su propia memoria, asi que ahi se usa la de Supabase
+// (infraestructura/supabase/intentos.js), con la misma interfaz.
 
-export function crearLimitador({ maximo = 5, minutos = 15, ahora = () => Date.now() } = {}) {
+export function crearLimitador({ minutos = 15, ahora = () => Date.now() } = {}) {
   const fallos = new Map(); // clave -> [tiempos]
   const vigentes = clave => {
     const desde = ahora() - minutos * 6e4;
@@ -10,11 +12,11 @@ export function crearLimitador({ maximo = 5, minutos = 15, ahora = () => Date.no
     return t;
   };
   return {
-    bloqueado: clave => vigentes(clave).length >= maximo,
-    fallo: clave => {
+    bloqueado: async (clave, maximo) => vigentes(clave).length >= maximo,
+    fallo: async clave => {
       if (!fallos.has(clave) && fallos.size >= 10000) fallos.delete(fallos.keys().next().value); // tope de memoria
       fallos.set(clave, [...vigentes(clave), ahora()]);
     },
-    limpiar: clave => { fallos.delete(clave); }
+    limpiar: async clave => { fallos.delete(clave); }
   };
 }

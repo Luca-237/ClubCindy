@@ -1,0 +1,47 @@
+# Sube la API del Club Cindy a Supabase como Edge Function "club".
+# Antes, una sola vez por PC:  npx supabase login   (se abre el navegador para iniciar sesion)
+#
+#   Primera vez:   powershell -ExecutionPolicy Bypass -File deploy\subir-funcion.ps1 -ClavesNuevas
+#   Actualizar:    powershell -ExecutionPolicy Bypass -File deploy\subir-funcion.ps1
+#
+# -ClavesNuevas genera SESION_SECRETO, CAJA_TOKEN y GESTION_TOKEN al azar y los carga en Supabase sin
+# mostrarlos. Ojo: cambiar SESION_SECRETO cierra la sesion de todos. CAJA_TOKEN y GESTION_TOKEN quedan
+# ademas en backend\.env.produccion (no se sube al repo) para la caja y el sistema de gestion.
+param([switch]$ClavesNuevas)
+$ErrorActionPreference = 'Stop'
+$ref = 'axsywgcwnkszfvkgntyx'
+Set-Location (Split-Path $PSScriptRoot)
+
+function Nueva-Clave([int]$bytes) {
+  $b = New-Object byte[] $bytes
+  [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+  [Convert]::ToBase64String($b).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+}
+
+if ($ClavesNuevas) {
+  $caja = Nueva-Clave 32; $gestion = Nueva-Clave 32
+  $tmp = Join-Path $env:TEMP ('club-secretos-' + [guid]::NewGuid() + '.env')
+  try {
+    @(
+      'SESION_SECRETO=' + (Nueva-Clave 48)
+      'SESION_DIAS=30'
+      'CAJA_TOKEN=' + $caja
+      'GESTION_TOKEN=' + $gestion
+      'MODO_GESTION=pendiente'
+      'ORIGENES_PERMITIDOS=https://clubcindy.cindy.ar,http://clubcindy.cindy.ar'
+    ) | Set-Content -Path $tmp -Encoding ascii
+    npx supabase secrets set --env-file $tmp --remote=$ref --yes
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudieron cargar los secretos.' }
+  } finally { Remove-Item $tmp -ErrorAction SilentlyContinue }
+  @('# Claves de produccion para la caja y el sistema de gestion. No compartir ni subir al repo.',
+    'CAJA_TOKEN=' + $caja, 'GESTION_TOKEN=' + $gestion) | Set-Content -Path 'backend\.env.produccion' -Encoding ascii
+  Write-Host 'Secretos cargados en Supabase (no se muestran).'
+}
+
+npm --prefix backend test
+if ($LASTEXITCODE -ne 0) { throw 'Fallaron las pruebas: no se sube.' }
+npm --prefix backend run preparar-funcion
+npx supabase functions deploy club --remote=$ref --use-api --no-verify-jwt --yes
+if ($LASTEXITCODE -ne 0) { throw 'Fallo la subida de la funcion.' }
+Write-Host ''
+Write-Host "Listo: https://$ref.supabase.co/functions/v1/club/api/salud"

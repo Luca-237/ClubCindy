@@ -1,0 +1,9 @@
+# Se copia a publicado/.htaccess al compilar. Archivos con hash: cache larga; index.html: siempre fresco.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(js|css|svg|png|webp|woff2)$">
+    Header set Cache-Control "public, max-age=2592000, immutable"
+  </FilesMatch>
+  <Files "index.html">
+    Header set Cache-Control "no-cache"
+  </Files>
+</IfModule>

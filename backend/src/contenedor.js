@@ -5,6 +5,8 @@ import { crearCasosDeUso } from './aplicacion/casos-de-uso.js';
 import { verificarPuerto } from './aplicacion/puertos.js';
 import { crearMemoria } from './infraestructura/memoria/memoria.js';
 import { crearSupabase, crearClienteSupabase } from './infraestructura/supabase/supabase.js';
+import { crearIntentosSupabase } from './infraestructura/supabase/intentos.js';
+import { crearLimitador } from './http/limitador.js';
 import { crearCredenciales } from './infraestructura/credenciales.js';
 import { crearSesiones } from './infraestructura/sesiones.js';
 import { crearGestionDemo } from './infraestructura/gestion/gestion-demo.js';
@@ -29,5 +31,8 @@ export function armar(config, extras = {}) {
   };
   for (const [nombre, adaptador] of Object.entries(puertos)) verificarPuerto(nombre, adaptador);
 
-  return { casos: crearCasosDeUso(puertos), identidad, datos };
+  // Intentos de ingreso: en la base si hay Supabase (sirve con varias instancias), si no en memoria.
+  const intentos = extras.intentos ?? (sb ? crearIntentosSupabase(sb) : crearLimitador());
+
+  return { casos: crearCasosDeUso(puertos), identidad, datos, intentos };
 }

@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "publicar": "vite build --outDir ../publicado --emptyOutDir && node -e \"require('fs').copyFileSync('publicar.htaccess','../publicado/.htaccess')\""
   },
   "dependencies": {
     "jsqr": "^1.4.0",

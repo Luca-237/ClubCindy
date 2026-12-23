@@ -3,6 +3,7 @@
 // los hashes viejos porque cada uno lleva los suyos.
 
 import { scrypt, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { Buffer } from 'node:buffer';
 
 const N = 16384, R = 8, P = 1, LARGO = 32;
 

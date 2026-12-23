@@ -1,17 +1,19 @@
-// Punto de entrada: lee la configuracion, arma las piezas y levanta el servidor.
+// Punto de entrada en Node: lee la configuracion, arma las piezas y levanta el servidor.
+// (En Supabase el punto de entrada es supabase/functions/club/index.js, con las mismas piezas.)
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'node:url';
 import { leerConfig } from './config.js';
 import { armar } from './contenedor.js';
-import { crearApp } from './http/app.js';
+import { crearManejador } from './http/manejador.js';
+import { crearServidorNode } from './http/nodo.js';
 
 // Lee backend/.env (si existe), sin importar desde que carpeta se arranque.
 dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)), quiet: true });
 const config = leerConfig();
-const { casos, identidad } = armar(config);
-const app = crearApp({ casos, identidad, config });
+const { casos, identidad, intentos } = armar(config);
+const servidor = crearServidorNode(crearManejador({ casos, identidad, config, intentos }));
 
-const servidor = app.listen(config.puerto, () => {
+servidor.listen(config.puerto, () => {
   console.info(`Club de puntos escuchando en :${config.puerto} (datos: ${config.modoDatos}, gestion: ${config.modoGestion})`);
 });
 

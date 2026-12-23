@@ -2,7 +2,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { leerConfig } from '../src/config.js';
 import { armar } from '../src/contenedor.js';
-import { crearApp } from '../src/http/app.js';
+import { crearManejador } from '../src/http/manejador.js';
+import { crearServidorNode } from '../src/http/nodo.js';
 import { armarQrArca } from '../src/dominio/factura-qr.js';
 import { facturasDeEjemplo } from '../src/infraestructura/gestion/gestion-demo.js';
 
@@ -11,9 +12,10 @@ const config = leerConfig({ MODO_DATOS: 'memoria', MODO_GESTION: 'demo', CAJA_TO
 const errores = [];
 
 before(async () => {
-  const { casos, identidad } = armar(config);
-  const app = crearApp({ casos, identidad, config, registro: { error: (...a) => errores.push(a), info() {} } });
-  await new Promise(r => { servidor = app.listen(0, r); });
+  const { casos, identidad, intentos } = armar(config);
+  const registro = { error: (...a) => errores.push(a), info() {} };
+  servidor = crearServidorNode(crearManejador({ casos, identidad, config, intentos, registro }), { registro });
+  await new Promise(r => servidor.listen(0, r));
   url = `http://127.0.0.1:${servidor.address().port}/api`;
 });
 after(() => servidor.close());
@@ -82,4 +84,14 @@ test('ingreso: frena tras 5 intentos fallidos', async () => {
   for (let i = 0; i < 5; i++) assert.equal((await pedir('POST', '/sesiones', { cuerpo: { celular: '3515557777', contrasena: 'mala12345' } })).estado, 401);
   const r = await pedir('POST', '/sesiones', { cuerpo: { celular: '3515557777', contrasena: 'clave1234' } });
   assert.equal(r.estado, 429);
+});
+
+test('CORS: solo para los origenes permitidos, y la ruta funciona con prefijo (como en Supabase)', async () => {
+  const pre = await fetch(url + '/premios', { method: 'OPTIONS', headers: { Origin: 'http://localhost:5195' } });
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get('access-control-allow-origin'), 'http://localhost:5195');
+  const otro = await fetch(url + '/premios', { headers: { Origin: 'https://otro.com' } });
+  assert.equal(otro.headers.get('access-control-allow-origin'), null);
+  const conPrefijo = await fetch(url.replace(/\/api$/, '/club/api') + '/salud');
+  assert.equal(conPrefijo.status, 200);
 });

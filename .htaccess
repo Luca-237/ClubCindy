@@ -1,0 +1,8 @@
+# Ferozo publica este repo entero en public_html/clubcindy (GIT, rama main).
+# Solo se sirve la carpeta publicado/ (la app compilada con `npm --prefix frontend run publicar`):
+# el codigo fuente, .git y las guias quedan fuera de la web.
+Options -Indexes
+DirectoryIndex index.html
+RewriteEngine On
+RewriteCond %{REQUEST_URI} !^/publicado/
+RewriteRule ^(.*)$ publicado/$1 [L]
