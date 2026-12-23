@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Instalar } from './componentes/Instalar.jsx';
 import { Carril, Largo, Navegacion } from './componentes/Carril.jsx';
 import { Hoja, Icono } from './componentes/basicos.jsx';
 import { useTema, useMedia } from './componentes/tema.js';
@@ -95,7 +96,7 @@ export function App({ club, identidad, modoDev }) {
   if (estado === 'cargando') return <div className="app"><div className="cargando">Cargando...</div></div>;
   if (estado === 'error') return <div className="app"><div className="cargando"><div style={{ textAlign: 'center', padding: 24 }}><p>{aviso}</p><button className="b1" type="button" onClick={() => { setEstado('cargando'); cargar(); }}>Reintentar</button></div></div></div>;
   const entrar = async () => { setEstado('cargando'); await cargar(); };
-  if (estado === 'acceso') return <div className="app"><Acceso alRegistrar={async d => { await club.registrar(d); await entrar(); }} alIngresar={async d => { await club.ingresar(d); await entrar(); }} /></div>;
+  if (estado === 'acceso') return <div className="app"><Acceso alRegistrar={async d => { await club.registrar(d); await entrar(); }} alIngresar={async d => { await club.ingresar(d); await entrar(); }} /><Instalar /></div>;
 
   const { saldo } = r;
   const Vista = escritorio ? Largo : Carril;
@@ -103,6 +104,7 @@ export function App({ club, identidad, modoDev }) {
 
   return (
     <div className="app">
+      <Instalar />
       {aviso && <div className="aviso" role="alert" onClick={() => setAviso('')}>{aviso}</div>}
       <Vista
         key={escritorio ? 'largo' : 'carril'}

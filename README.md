@@ -55,6 +55,8 @@ El cliente se suma con nombre, DNI, celular y una contraseña (sin reglas de for
 
 ## Pantallas
 
+Se puede instalar en el celular como app (manifiesto `frontend/public/manifest.webmanifest`, iconos en `frontend/public/iconos/` y service worker `frontend/public/sw.js`). El service worker solo guarda la pagina y los archivos del sitio para abrir sin señal; la API nunca pasa por el, asi que puntos y codigos siempre son en vivo. Cuando se entra desde el navegador del celular aparece una sugerencia para instalarla (`Instalar.jsx`): en Android un boton que abre el instalador; en iPhone, como agregarla con Compartir y Agregar a inicio. Si el cliente la cierra, no vuelve a aparecer por 3 dias; en la app ya instalada y en la computadora no se muestra.
+
 La app se adapta al ancho: en el celular es como el prototipo; desde 768 px la barra de navegacion flota abajo al centro y las hojas pasan a ser ventanas; desde 1000 px (computadora) no hay arrastre: todo es una sola pagina con scroll vertical (inicio en dos columnas, las novedades en grilla y los premios debajo) y la barra lleva a cada seccion (referencia: la web de We! Soft). La pieza `Largo` (computadora) y `Carril` (celular y tableta) tienen la misma interfaz, asi que las pantallas no cambian.
 
 ## Pendiente

@@ -1,9 +1,11 @@
 # Se copia a publicado/.htaccess al compilar. Archivos con hash: cache larga; index.html: siempre fresco.
+# El manifiesto de la app instalable (Apache no siempre conoce la extension).
+AddType application/manifest+json .webmanifest
 <IfModule mod_headers.c>
   <FilesMatch "\.(js|css|svg|png|webp|woff2)$">
     Header set Cache-Control "public, max-age=2592000, immutable"
   </FilesMatch>
-  <Files "index.html">
+  <FilesMatch "^(index\.html|sw\.js|manifest\.webmanifest)$">
     Header set Cache-Control "no-cache"
-  </Files>
+  </FilesMatch>
 </IfModule>
