@@ -27,7 +27,7 @@ if ($ClavesNuevas) {
       'SESION_DIAS=30'
       'CAJA_TOKEN=' + $caja
       'GESTION_TOKEN=' + $gestion
-      'MODO_GESTION=pendiente'
+      'MODO_GESTION=qr'
       'ORIGENES_PERMITIDOS=https://clubcindy.bagsstore.com.ar'
     ) | Set-Content -Path $tmp -Encoding ascii
     npx supabase secrets set --env-file $tmp --remote=$ref --yes
@@ -39,7 +39,7 @@ if ($ClavesNuevas) {
 }
 
 # Migraciones de la base que necesita la funcion (se pueden correr de nuevo sin problema).
-foreach ($m in @("003_intentos_ingreso.sql", "004_permisos_service_role.sql", "005_dni_identificador.sql")) {
+foreach ($m in @("003_intentos_ingreso.sql", "004_permisos_service_role.sql", "005_dni_identificador.sql", "006_reglas_1_por_ciento.sql")) {
   npx supabase db query --remote=$ref -f "supabase\migrations\$m" --yes
   if ($LASTEXITCODE -ne 0) { throw "No se pudo aplicar la migracion $m." }
 }

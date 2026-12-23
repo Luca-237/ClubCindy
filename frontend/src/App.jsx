@@ -9,7 +9,7 @@ import { Premios, CodigoCanje } from './pantallas/Premios.jsx';
 import { Escaner } from './pantallas/Escaner.jsx';
 import { Perfil } from './pantallas/Perfil.jsx';
 import { NOVEDADES, PREMIO_SORTEO } from './nucleo/contenido.js';
-import { estadoCodigo, fechaHora, pesos } from './nucleo/formato.js';
+import { condicionFactura, estadoCodigo, fechaHora, pesos } from './nucleo/formato.js';
 
 const PAGINAS = ['inicio', 'premios'];
 
@@ -147,7 +147,7 @@ export function App({ club, identidad, modoDev }) {
       </Hoja>
 
       <Hoja abierta={hoja?.tipo === 'como'} titulo="Cómo funciona" alCerrar={cerrarHoja}>
-        {[['Escaneá tu factura', `Con el QR del pie de la factura de Cindy, dentro de los ${r.reglas.diasParaEscanear} días.`],
+        {[['Escaneá tu factura', `Con el QR del pie de la factura de Cindy${condicionFactura(r.reglas) ? ', ' + condicionFactura(r.reglas) : ''}.`],
           ['Sumá puntos', `1 punto cada ${pesos(r.reglas.pesosPorPunto)} de compra.`],
           ['Canjeá en el local', 'Elegí un premio y mostrá el código en la caja.']].map(([t, d], i) =>
           <div className="stp" key={t}><i>{i + 1}</i><div><b>{t}</b><span>{d}</span></div></div>)}
@@ -174,7 +174,7 @@ export function App({ club, identidad, modoDev }) {
       </Hoja>
 
       <Hoja abierta={hoja?.tipo === 'terminos'} titulo="Términos y privacidad" alCerrar={cerrarHoja}>
-        <p className="note" style={{ fontSize: 14 }}>Sumás 1 punto cada {pesos(r.reglas.pesosPorPunto)} de compra escaneando el QR de tu factura dentro de los {r.reglas.diasParaEscanear} días. Cada factura suma una sola vez. Si hay una devolución, se descuentan los puntos de esa compra.</p>
+        <p className="note" style={{ fontSize: 14 }}>Sumás 1 punto cada {pesos(r.reglas.pesosPorPunto)} de compra escaneando el QR de tu factura{condicionFactura(r.reglas) ? ' ' + condicionFactura(r.reglas) : ''}. Cada factura suma una sola vez. Si hay una devolución, se descuentan los puntos de esa compra.</p>
         <p className="note" style={{ fontSize: 14 }}>Tus datos se usan solo para el programa de puntos y los avisos que elijas. Podés pedir verlos, corregirlos o borrarlos cuando quieras (Ley 25.326).</p>
         <p className="note">Texto de ejemplo: el definitivo lo tiene que revisar legales.</p>
         <div className="foot"><button className="b1" type="button" onClick={cerrarHoja}>Entendido</button></div>

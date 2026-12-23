@@ -1,6 +1,6 @@
 # Club Cindy (programa de puntos)
 
-Los clientes escanean el QR de ARCA de su factura, suman puntos (1 cada $ 1.000) y los canjean por descuentos en el local.
+Los clientes escanean el QR de ARCA de su factura, suman puntos (el 1 % de la compra: 1 punto cada $ 100, redondeando para abajo) y los canjean por descuentos en el local.
 
 ## Estructura (hexagonal)
 
@@ -8,7 +8,7 @@ Los clientes escanean el QR de ARCA de su factura, suman puntos (1 cada $ 1.000)
 backend/src/
   dominio/          reglas puras: leer el QR, validar la factura, codigos, sorteo, perfil (sin red ni base)
   aplicacion/       casos de uso y puertos (lo que la app necesita de afuera)
-  infraestructura/  adaptadores: supabase, memoria (pruebas), gestion demo/pendiente, reloj y azar
+  infraestructura/  adaptadores: supabase, memoria (pruebas), gestion demo/qr/pendiente, reloj y azar
   http/             API Express (adaptador de entrada)
   contenedor.js     une todo segun la configuracion
 frontend/src/

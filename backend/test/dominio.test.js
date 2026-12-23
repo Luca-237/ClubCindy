@@ -8,7 +8,8 @@ import { validarPerfil, validarRegistro } from '../src/dominio/perfil.js';
 import { diaArgentina, inicioDiaArgentina, diasEntre } from '../src/dominio/fechas.js';
 
 const base = { ver: 1, fecha: '2026-12-22', cuit: 30714559261, ptoVta: 12, tipoCmp: 6, nroCmp: 4521, importe: 48500, moneda: 'PES', ctz: 1, tipoDocRec: 99, nroDocRec: 0, tipoCodAut: 'E', codAut: 76512345678901 };
-const reglas = crearReglas();
+// Reglas fijas para probar cada control (las del club hoy no filtran PV ni plazo).
+const reglas = crearReglas({ pesosPorPunto: 1000, puntosDeVenta: [12], diasParaEscanear: 7 });
 
 test('lee un QR de ARCA', () => {
   const q = leerQrArca(armarQrArca(base));
@@ -33,11 +34,11 @@ const valido = (extra = {}) => validarFactura({
   usadaEn: null, escaneosHoy: 0, reglas, hoy: '2026-12-22', ...extra
 });
 
-test('factura valida suma 1 punto cada $ 1.000', () => {
+test('factura valida suma 1 punto cada $ 1.000 (con esas reglas)', () => {
   const r = valido();
   assert.equal(r.ok, true);
   assert.equal(r.puntos, 48);
-  assert.equal(r.pasos.length, 9);
+  assert.equal(r.pasos.length, 10);
 });
 
 test('cada control corta en su lugar y omite los siguientes', () => {
@@ -50,6 +51,7 @@ test('cada control corta en su lugar y omite los siguientes', () => {
     [{ comprobante: { importe: 48500, cae: '99999999999999', tieneNotaCredito: false } }, 'coincide'],
     [{ usadaEn: new Date() }, 'no_usada'],
     [{ comprobante: { importe: 48500, cae: '76512345678901', tieneNotaCredito: true } }, 'sin_nc'],
+    [{ reglas: crearReglas({ ...reglas, fechaDesde: '2026-12-23' }) }, 'desde'],
     [{ hoy: '2027-01-05' }, 'plazo'],
     [{ hoy: '2026-12-21' }, 'plazo'], // factura con fecha futura
     [{ escaneosHoy: 3 }, 'limite_diario']
@@ -66,11 +68,30 @@ test('cada control corta en su lugar y omite los siguientes', () => {
 });
 
 test('reglas con datos rotos usan los valores por defecto', () => {
-  const r = crearReglas({ pesosPorPunto: -1, puntosDeVenta: [], cuitEmisor: 'x' });
-  assert.equal(r.pesosPorPunto, 1000);
-  assert.deepEqual([...r.puntosDeVenta], [12]);
+  const r = crearReglas({ pesosPorPunto: -1, puntosDeVenta: 'x', cuitEmisor: 'x', diasParaEscanear: -3, fechaDesde: '2026-13-01' });
+  assert.equal(r.pesosPorPunto, 100);
+  assert.deepEqual([...r.puntosDeVenta], []);
   assert.equal(r.cuitEmisor, '30714559261');
-  assert.equal(puntosPorImporte(999, r), 0);
+  assert.equal(r.diasParaEscanear, null);
+  assert.equal(r.fechaDesde, null);
+});
+
+test('reglas del club: 1 % de la compra, todas las facturas', () => {
+  const r = crearReglas();
+  assert.equal(puntosPorImporte(500, r), 5);
+  assert.equal(puntosPorImporte(599.99, r), 5);
+  assert.equal(puntosPorImporte(99, r), 0);
+  assert.equal(puntosPorImporte(126900, r), 1269);
+  assert.equal(crearReglas({ fechaDesde: '2026-12-24' }).fechaDesde, '2026-12-24');
+  assert.equal(crearReglas({ diasParaEscanear: null }).diasParaEscanear, null);
+  const comprobante = { importe: 48500, cae: '76512345678901', tieneNotaCredito: false };
+  // Factura vieja de otro punto de venta: con las reglas del club pasa.
+  const v = validarFactura({ qr: leerQrArca(armarQrArca({ ...base, ptoVta: 200, fecha: '2025-03-01' })), comprobante, usadaEn: null, escaneosHoy: 0, reglas: r, hoy: '2026-12-23' });
+  assert.equal(v.ok, true, JSON.stringify(v.pasos));
+  assert.equal(v.puntos, 485);
+  // Con fecha futura no.
+  const f = validarFactura({ qr: leerQrArca(armarQrArca({ ...base, fecha: '2026-12-30' })), comprobante, usadaEn: null, escaneosHoy: 0, reglas: r, hoy: '2026-12-23' });
+  assert.equal(f.controlFallido, 'plazo');
 });
 
 test('fechas en hora argentina', () => {

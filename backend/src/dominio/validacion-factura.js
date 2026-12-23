@@ -4,7 +4,7 @@
 
 import { diasEntre } from './fechas.js';
 import { nombreComprobante } from './factura-qr.js';
-import { puntosPorImporte } from './reglas.js';
+import { puntosPorImporte, participaPuntoDeVenta } from './reglas.js';
 
 export const CONTROLES = Object.freeze([
   { id: 'lectura', nombre: 'Leer y decodificar el QR', cliente: 'Ese código no es el QR de una factura. Buscá el QR del pie de la factura.' },
@@ -14,6 +14,7 @@ export const CONTROLES = Object.freeze([
   { id: 'coincide', nombre: 'Importe y CAE coinciden', cliente: 'Los datos del QR no coinciden con la factura.' },
   { id: 'no_usada', nombre: 'No fue usada antes', cliente: 'Esta factura ya sumó puntos.' },
   { id: 'sin_nc', nombre: 'Sin nota de crédito', cliente: 'Esta compra tuvo una devolución y no suma puntos.' },
+  { id: 'desde', nombre: 'Emitida desde el inicio del club', cliente: 'Esta factura es de antes del inicio del club y no suma puntos.' },
   { id: 'plazo', nombre: 'Dentro del plazo', cliente: 'Pasó el plazo para cargar esta factura.' },
   { id: 'limite_diario', nombre: 'Límite diario del cliente', cliente: 'Llegaste al maximo de facturas por hoy. Seguí mañana.' }
 ]);
@@ -44,11 +45,11 @@ export function validarFactura({ qr, errorLectura, comprobante, usadaEn, escaneo
   control('lectura', () => qr ? { ok: true, detalle: 'JSON en Base64 dentro de la URL de ARCA.' } : { ok: false, detalle: errorLectura || 'No se pudo leer el QR.' });
   control('emisor', () => ({ ok: qr.cuit === reglas.cuitEmisor, detalle: qr.cuit === reglas.cuitEmisor ? `CUIT ${qr.cuit}` : `CUIT ${qr.cuit} no es de Cindy.` }));
   control('punto_venta', () => {
-    const ok = reglas.puntosDeVenta.includes(qr.ptoVta), pv = String(qr.ptoVta).padStart(4, '0');
-    return { ok, detalle: ok ? `PV ${pv} participa del programa.` : `PV ${pv} no participa del programa.` };
+    const ok = participaPuntoDeVenta(qr.ptoVta, reglas), pv = String(qr.ptoVta).padStart(4, '0');
+    return { ok, detalle: !ok ? `PV ${pv} no participa del programa.` : reglas.puntosDeVenta.length ? `PV ${pv} participa del programa.` : `PV ${pv} (participan todos).` };
   });
   control('existe', () => comprobante
-    ? { ok: true, detalle: `Encontrada: ${nombreComprobante(qr)}.` }
+    ? { ok: true, detalle: comprobante.sinVerificar ? `Sin consultar el sistema de gestión: se toman los datos del QR (${nombreComprobante(qr)}).` : `Encontrada: ${nombreComprobante(qr)}.` }
     : { ok: false, detalle: `No hay ningún comprobante ${nombreComprobante(qr)}. El QR puede ser inventado.` });
   control('coincide', () => {
     const ok = Math.abs(comprobante.importe - qr.importe) < 0.01 && String(comprobante.cae) === qr.codAut;
@@ -56,9 +57,17 @@ export function validarFactura({ qr, errorLectura, comprobante, usadaEn, escaneo
   });
   control('no_usada', () => usadaEn ? { ok: false, detalle: `Ya sumó puntos el ${usadaEn.toISOString()}.` } : { ok: true, detalle: 'Primera vez que se escanea.' });
   control('sin_nc', () => comprobante.tieneNotaCredito ? { ok: false, detalle: 'La factura tiene una devolución cargada.' } : { ok: true, detalle: 'Sin devoluciones.' });
+  control('desde', () => !reglas.fechaDesde
+    ? { ok: true, detalle: 'Suman todas las facturas, sin fecha de inicio.' }
+    : qr.fecha >= reglas.fechaDesde
+      ? { ok: true, detalle: `Emitida el ${qr.fecha}, desde el ${reglas.fechaDesde}.` }
+      : { ok: false, detalle: `Emitida el ${qr.fecha}, antes del ${reglas.fechaDesde}.` });
   control('plazo', () => {
     const d = diasEntre(qr.fecha, hoy);
-    return { ok: d >= 0 && d <= reglas.diasParaEscanear, detalle: `Emitida hace ${d} día${d === 1 ? '' : 's'} (plazo: ${reglas.diasParaEscanear}).` };
+    const tope = reglas.diasParaEscanear;
+    const dias = `Emitida hace ${d} día${d === 1 ? '' : 's'}`;
+    if (d < 0) return { ok: false, detalle: `La fecha de la factura (${qr.fecha}) es posterior a hoy.` };
+    return tope == null ? { ok: true, detalle: `${dias} (sin plazo).` } : { ok: d <= tope, detalle: `${dias} (plazo: ${tope}).` };
   });
   control('limite_diario', () => ({ ok: escaneosHoy < reglas.facturasPorDia, detalle: `${escaneosHoy} de ${reglas.facturasPorDia} facturas hoy.` }));
 

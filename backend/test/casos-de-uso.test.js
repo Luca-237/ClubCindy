@@ -3,18 +3,23 @@ import assert from 'node:assert/strict';
 import { crearCasosDeUso } from '../src/aplicacion/casos-de-uso.js';
 import { crearMemoria } from '../src/infraestructura/memoria/memoria.js';
 import { crearGestionDemo, facturasDeEjemplo } from '../src/infraestructura/gestion/gestion-demo.js';
+import { crearGestionQr } from '../src/infraestructura/gestion/gestion-qr.js';
 import { armarQrArca } from '../src/dominio/factura-qr.js';
 import { ErrorDominio } from '../src/dominio/errores.js';
 
 const AHORA = new Date('2026-12-22T15:00:00Z');
 
-function armarPrueba() {
+// Los recorridos usan reglas fijas (1 punto cada $ 1.000, solo el PV 12 y 7 dias de plazo) para
+// probar cada control; las reglas actuales del club (1 %, todas las facturas) tienen su propia prueba.
+const REGLAS_RECORRIDO = { pesosPorPunto: 1000, puntosDeVenta: [12], diasParaEscanear: 7 };
+
+function armarPrueba({ reglas = REGLAS_RECORRIDO, gestion: gestionPropia } = {}) {
   let ahora = new Date(AHORA);
   const reloj = { ahora: () => new Date(ahora) };
   let n = 0; const azar = { siguiente: () => ((n++ * 0.6180339887) % 1) };
-  const mem = crearMemoria();
+  const mem = crearMemoria({ reglas });
   const facturas = facturasDeEjemplo(AHORA);
-  const gestion = crearGestionDemo(facturas);
+  const gestion = gestionPropia ?? crearGestionDemo(facturas);
   // credenciales de prueba: ids u1, u2... en orden de alta y hash trivial (rapido)
   let ids = 0;
   const credenciales = { nuevoId: () => 'u' + (++ids), hashear: async c => 'h:' + c, verificar: async (c, h) => h === 'h:' + c };
@@ -207,4 +212,28 @@ test('ingreso con DNI y contraseña', async () => {
   assert.equal((await casos.ingresar({ dni: '15550142', contrasena: 'nueva1234' })).authId, 'u1');
   // el hash nunca sale en los datos del cliente
   assert.equal(JSON.stringify(await casos.resumen('u1')).includes('h:'), false);
+});
+
+test('reglas actuales: 1 % de la compra y suman todas las facturas de Cindy (modo qr)', async () => {
+  const { casos, qr } = armarPrueba({ reglas: {}, gestion: crearGestionQr() });
+  await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
+  // Factura de hace 15 dias, de otro punto de venta y que no esta en ningun sistema de gestion.
+  const r = await casos.escanear('u1', qr(2, { ptoVta: 113, nroCmp: 777, importe: 599.99 }));
+  assert.equal(r.ok, true, JSON.stringify(r.pasos));
+  assert.equal(r.puntos, 5); // $ 599,99 -> 5 puntos (se redondea para abajo)
+  assert.match(r.pasos.find(p => p.id === 'existe').detalle, /datos del QR/);
+  // Sigue sin poder usarse dos veces, ni con otro CUIT.
+  assert.equal((await casos.escanear('u1', qr(2, { ptoVta: 113, nroCmp: 777, importe: 599.99 }))).controlFallido, 'no_usada');
+  assert.equal((await casos.escanear('u1', qr(0, { cuit: 30000000007 }))).controlFallido, 'emisor');
+});
+
+test('fecha de inicio: solo suman las facturas desde ese dia', async () => {
+  const { casos, qr } = armarPrueba({ reglas: { fechaDesde: '2026-12-24' }, gestion: crearGestionQr() });
+  await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
+  const antes = await casos.escanear('u1', qr(0, { fecha: '2026-12-23' }));
+  assert.equal(antes.controlFallido, 'desde');
+  assert.match(antes.mensaje, /antes del inicio del club/);
+  const justo = await casos.escanear('u1', qr(0, { fecha: '2026-12-24', nroCmp: 9001 }));
+  assert.equal(justo.ok, false);
+  assert.equal(justo.controlFallido, 'plazo'); // fecha posterior a "hoy" de la prueba
 });

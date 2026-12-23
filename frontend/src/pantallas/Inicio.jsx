@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icono, Accion, CuentaRegresiva } from '../componentes/basicos.jsx';
-import { fechaCorta, fechaHora, iconoMovimiento } from '../nucleo/formato.js';
+import { condicionFactura, fechaCorta, fechaHora, iconoMovimiento, pesos } from '../nucleo/formato.js';
 import { NOVEDADES, PREMIO_SORTEO } from '../nucleo/contenido.js';
 import { Vitrina } from '../componentes/Vitrina.jsx';
 
@@ -74,7 +74,7 @@ export function Inicio({ r, ir, abrirHoja, abrirPerfil, tema, escritorio = false
       <div className="sec"><h3>Actividad</h3><button type="button" onClick={() => abrirHoja('actividad')}>Ver todo</button></div>
       <FilasMovimientos movimientos={r.movimientos.slice(0, 4)} />
     </div>
-    <p className="note nota">Sumás 1 punto cada $ {r.reglas.pesosPorPunto.toLocaleString('es-AR')} escaneando el QR de tu factura dentro de los {r.reglas.diasParaEscanear} días.</p>
+    <p className="note nota">Sumás 1 punto cada {pesos(r.reglas.pesosPorPunto)} de compra escaneando el QR de tu factura{condicionFactura(r.reglas) ? ' ' + condicionFactura(r.reglas) : ''}.</p>
     </div>
     <Vitrina />
   </>;

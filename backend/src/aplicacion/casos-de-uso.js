@@ -4,7 +4,7 @@
 import { ErrorDominio, CODIGOS } from '../dominio/errores.js';
 import { diaArgentina, inicioDiaArgentina } from '../dominio/fechas.js';
 import { leerQrArca, QrInvalido, claveComprobante, nombreComprobante } from '../dominio/factura-qr.js';
-import { crearReglas } from '../dominio/reglas.js';
+import { crearReglas, participaPuntoDeVenta } from '../dominio/reglas.js';
 import { validarFactura, mensajeCliente } from '../dominio/validacion-factura.js';
 import { generarCodigoCanje, normalizarCodigo, esCodigoValido, vencimientoCodigo, generarNumeroSorteo, proximoSorteo, proximoPremio } from '../dominio/canje.js';
 import { validarRegistro, validarPerfil, validarAvisos, validarContrasena, normalizarDni, AVISOS_POR_DEFECTO } from '../dominio/perfil.js';
@@ -82,7 +82,7 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
         movimientos: movs,
         codigos,
         sorteo: { fecha: sorteo, costo: r.puntosPorNumeroSorteo, numeros },
-        reglas: { pesosPorPunto: r.pesosPorPunto, diasParaEscanear: r.diasParaEscanear, minutosCodigo: r.minutosCodigo }
+        reglas: { pesosPorPunto: r.pesosPorPunto, diasParaEscanear: r.diasParaEscanear, fechaDesde: r.fechaDesde, minutosCodigo: r.minutosCodigo }
       };
     },
 
@@ -95,7 +95,7 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
       try { qr = leerQrArca(textoQr); } catch (e) { if (e instanceof QrInvalido) errorLectura = e.message; else throw e; }
 
       // Solo se consulta lo que hace falta: si el QR no es de Cindy, no se molesta al sistema de gestion.
-      const pasaPrevios = qr && qr.cuit === r.cuitEmisor && r.puntosDeVenta.includes(qr.ptoVta);
+      const pasaPrevios = qr && qr.cuit === r.cuitEmisor && participaPuntoDeVenta(qr.ptoVta, r);
       const clave = qr ? claveComprobante(qr) : null;
       const [comprobante, uso, escaneosHoy] = pasaPrevios
         ? await Promise.all([gestion.buscarComprobante(qr), consultas.usoDeFactura(clave), consultas.escaneosDesde(c.id, inicioDiaArgentina(ahora))])

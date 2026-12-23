@@ -1,6 +1,17 @@
 // Formatos para mostrar. Sin React ni red: funciones puras.
 
 export const pesos = n => '$\u00a0' + Math.round(n).toLocaleString('es-AR');
+/**
+ * Que facturas suman, en palabras, segun las reglas: '' si suman todas,
+ * o por ejemplo 'emitida desde el 24/12/2026' o 'dentro de los 7 días'.
+ */
+export function condicionFactura({ fechaDesde, diasParaEscanear } = {}) {
+  const partes = [];
+  if (fechaDesde) { const [a, m, d] = fechaDesde.split('-'); partes.push(`emitida desde el ${d}/${m}/${a}`); }
+  if (diasParaEscanear) partes.push(`dentro de los ${diasParaEscanear} días`);
+  return partes.join(' y ');
+}
+
 export const p2 = n => String(n).padStart(2, '0');
 export const fechaCorta = t => new Date(t).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
 export const fechaHora = t => { const d = new Date(t); return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} a las ${p2(d.getHours())}:${p2(d.getMinutes())}`; };

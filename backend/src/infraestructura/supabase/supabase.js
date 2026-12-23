@@ -122,7 +122,7 @@ export function crearSupabase(sb) {
       async obtener() {
         const f = await q('reglas', sb.from('reglas').select('*').eq('id', 1).maybeSingle());
         return f ? {
-          pesosPorPunto: f.pesos_por_punto, diasParaEscanear: f.dias_para_escanear, facturasPorDia: f.facturas_por_dia,
+          pesosPorPunto: f.pesos_por_punto, diasParaEscanear: f.dias_para_escanear, fechaDesde: f.fecha_desde, facturasPorDia: f.facturas_por_dia,
           minutosCodigo: f.minutos_codigo, puntosPorNumeroSorteo: f.puntos_por_numero_sorteo, cuitEmisor: f.cuit_emisor, puntosDeVenta: f.puntos_de_venta
         } : {};
       }

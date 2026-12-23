@@ -1,6 +1,14 @@
 # Despliegue del Club Cindy (https://clubcindy.bagsstore.com.ar)
 
-Decisión (Luca, 2026-12-23): se publica en **Ferozo**, con la API como **Edge Function de Supabase**. Sale como **prueba interna**: escanear no suma puntos hasta que esté el conector con Manager/Odoo (`MODO_GESTION=pendiente`). No difundir a clientes todavía.
+Decisión (Luca, 2026-12-23): se publica en **Ferozo**, con la API como **Edge Function de Supabase**. Sale como **prueba interna**. No difundir a clientes todavía.
+
+Reglas de la prueba (Luca, 2026-12-23), en la tabla `reglas`:
+- 1 punto cada $ 100 (el 1 %; $ 500 = 5 puntos, se redondea para abajo).
+- Suman **todas** las facturas de Cindy (CUIT 30714559261): cualquier punto de venta (`puntos_de_venta` vacío), sin plazo (`dias_para_escanear` null) y sin fecha de inicio (`fecha_desde` null).
+- `MODO_GESTION=qr`: como todavía no está el conector con Manager/Odoo, el importe se toma del QR de la factura. El QR de ARCA no tiene firma, así que se podría inventar una factura. Lo frenan solo el CUIT de Cindy, que cada factura sume una vez y el límite de 3 por día.
+- **Cuando Luca lo pida**, para que solo sumen las facturas desde el 24/12/2026, correr en la base:
+  `update public.reglas set fecha_desde = '2026-12-24', actualizado_en = now() where id = 1;`
+  La app y la API lo toman solas, sin volver a subir nada.
 
 ## Dónde va cada cosa
 
@@ -43,7 +51,7 @@ Sobre `cindy.ar`: su wildcard `*.cindy.ar` venció el 21/09/2024 y Ferozo no lo 
 - `https://clubcindy.bagsstore.com.ar` abre la pantalla de acceso.
 - `https://clubcindy.bagsstore.com.ar/backend/package.json` tiene que dar 404 (el código no se sirve).
 - Crear una cuenta, salir e ingresar de nuevo.
-- Escanear desde un celular: la cámara tiene que pedir permiso. Por ahora la factura no suma puntos (modo `pendiente`).
+- Escanear desde un celular: la cámara tiene que pedir permiso. Una factura de Cindy suma el 1 % de su importe.
 - 6 contraseñas mal seguidas para el mismo DNI: la sexta responde "Probaste muchas veces".
 
 ## Diferencias con correr la API en un servidor propio
@@ -51,6 +59,6 @@ Sobre `cindy.ar`: su wildcard `*.cindy.ar` venció el 21/09/2024 y Ferozo no lo 
 - **Límite de intentos:** vive en la base (tabla `intentos_ingreso`) y no en memoria. Se cuenta por DNI (5 en 15 minutos) y por IP (30).
 
 ## Pendiente
-- Conector con Manager/Odoo para validar facturas reales (hasta entonces `MODO_GESTION=pendiente`).
+- Conector con Manager/Odoo para validar facturas reales (hasta entonces `MODO_GESTION=qr`, que confía en el QR).
 - Recuperación de contraseña y pantalla de caja.
 - Confirmar que los artículos de la vitrina estén en Cindy Minorista.

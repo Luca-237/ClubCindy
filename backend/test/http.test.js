@@ -47,7 +47,7 @@ test('recorrido completo por HTTP', async () => {
   const qr = armarQrArca({ ver: 1, fecha: f.fecha, cuit: 30714559261, ptoVta: 12, tipoCmp: 6, nroCmp: f.nroCmp, importe: f.importe, tipoCodAut: 'E', codAut: Number(f.cae) });
   const esc = await pedir('POST', '/escaneos', { token: tk, cuerpo: { qr } });
   assert.equal(esc.datos.ok, true);
-  assert.equal(esc.datos.saldo, 126);
+  assert.equal(esc.datos.saldo, 1269); // $ 126.900: el 1 %
 
   const canje = await pedir('POST', '/canjes', { token: tk, cuerpo: { premioId: 'd10' } });
   assert.equal(canje.estado, 201);
@@ -61,7 +61,7 @@ test('recorrido completo por HTTP', async () => {
   assert.equal((await pedir('POST', `/caja/codigos/${codigo}/aplicar`, { token: config.cajaToken })).datos.error.codigo, 'CODIGO_USADO');
 
   const nc = await pedir('POST', '/gestion/notas-credito', { token: config.gestionToken, cuerpo: { cuit: '30714559261', ptoVta: 12, tipoCmp: 6, nroCmp: f.nroCmp } });
-  assert.equal(nc.datos.descontados, 126);
+  assert.equal(nc.datos.descontados, 1269);
 
   assert.equal((await pedir('PATCH', '/yo/perfil', { token: tk, cuerpo: { email: 'mal' } })).estado, 400);
   assert.equal((await pedir('DELETE', '/yo', { token: tk })).estado, 204);

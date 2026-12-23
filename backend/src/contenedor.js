@@ -10,6 +10,7 @@ import { crearLimitador } from './http/limitador.js';
 import { crearCredenciales } from './infraestructura/credenciales.js';
 import { crearSesiones } from './infraestructura/sesiones.js';
 import { crearGestionDemo } from './infraestructura/gestion/gestion-demo.js';
+import { crearGestionQr } from './infraestructura/gestion/gestion-qr.js';
 import { crearGestionPendiente } from './infraestructura/gestion/gestion-pendiente.js';
 import { relojSistema, azarSeguro } from './infraestructura/sistema.js';
 
@@ -19,7 +20,10 @@ export function armar(config, extras = {}) {
     : null;
 
   const datos = config.modoDatos === 'supabase' ? crearSupabase(sb) : crearMemoria();
-  const gestion = extras.gestion ?? (config.modoGestion === 'demo' ? crearGestionDemo() : crearGestionPendiente('Manager/Odoo'));
+  const gestion = extras.gestion ?? (
+    config.modoGestion === 'demo' ? crearGestionDemo()
+    : config.modoGestion === 'qr' ? crearGestionQr()
+    : crearGestionPendiente('Manager/Odoo'));
   const reloj = extras.reloj ?? relojSistema;
   const identidad = crearSesiones({ secreto: config.sesionSecreto, dias: config.sesionDias, reloj });
 

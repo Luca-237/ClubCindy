@@ -11,7 +11,7 @@ export function leerConfig(env = process.env) {
     produccion,
     puerto: Number(env.PUERTO ?? env.PORT ?? 3015),
     modoDatos: env.MODO_DATOS ?? (produccion ? 'supabase' : 'memoria'),   // supabase | memoria
-    modoGestion: env.MODO_GESTION ?? (produccion ? 'pendiente' : 'demo'), // demo | pendiente (manager/odoo cuando exista)
+    modoGestion: env.MODO_GESTION ?? (produccion ? 'pendiente' : 'demo'), // demo | qr | pendiente (manager/odoo cuando exista)
     // Firma de las sesiones. En desarrollo, si falta, se inventa una (las sesiones se pierden al reiniciar).
     sesionSecreto: env.SESION_SECRETO || (produccion ? '' : randomBytes(32).toString('base64url')),
     sesionDias: Number(env.SESION_DIAS ?? 30),
@@ -24,7 +24,7 @@ export function leerConfig(env = process.env) {
 
   const errores = [];
   if (!['supabase', 'memoria'].includes(c.modoDatos)) errores.push('MODO_DATOS debe ser supabase o memoria');
-  if (!['demo', 'pendiente'].includes(c.modoGestion)) errores.push('MODO_GESTION debe ser demo o pendiente');
+  if (!['demo', 'qr', 'pendiente'].includes(c.modoGestion)) errores.push('MODO_GESTION debe ser demo, qr o pendiente');
   if (c.sesionSecreto.length < 32) errores.push('SESION_SECRETO debe tener al menos 32 caracteres');
   if (!(c.sesionDias > 0 && c.sesionDias <= 365)) errores.push('SESION_DIAS debe estar entre 1 y 365');
   if (c.modoDatos === 'supabase' && (!c.supabaseUrl || !c.supabaseClaveServicio)) {
