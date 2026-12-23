@@ -14,6 +14,7 @@ const errores = [];
 before(async () => {
   const piezas = armar(config);
   datos = piezas.datos;
+  datos._db.reglas.puntosBienvenida = 0; // las pruebas cuentan el saldo desde 0
   const { casos, casosAdmin, identidad, identidadAdmin, intentos } = piezas;
   const registro = { error: (...a) => errores.push(a), info() {} };
   servidor = crearServidorNode(crearManejador({ casos, casosAdmin, identidad, identidadAdmin, config, intentos, registro }), { registro });

@@ -9,9 +9,14 @@ import { FacturaYaUsada, LimiteDiario, SaldoInsuficiente, NumeroOcupado } from '
 const aCliente = f => f && ({
   id: f.id, authId: f.auth_id, nombre: f.nombre, apellido: f.apellido, celular: f.celular, email: f.email,
   dni: f.dni, nacimiento: f.nacimiento, avisos: f.avisos, saldo: f.saldo, aceptaTerminosEn: new Date(f.acepta_terminos_en),
-  notifVistasEn: f.notif_vistas_en ? new Date(f.notif_vistas_en) : null
+  notifVistasEn: f.notif_vistas_en ? new Date(f.notif_vistas_en) : null,
+  nacimientoCargadoEn: f.nacimiento_cargado_en ? new Date(f.nacimiento_cargado_en) : null,
+  bono: f.bono_multiplicador ? { multiplicador: Number(f.bono_multiplicador), venceEn: new Date(f.bono_vence_en) } : null,
+  bonoOfrecidoEn: f.bono_ofrecido_en ? new Date(f.bono_ofrecido_en) : null,
+  encuestaEstado: f.encuesta_estado ?? null
 });
-const CAMPOS_CLIENTE = { nombre: 'nombre', apellido: 'apellido', celular: 'celular', email: 'email', nacimiento: 'nacimiento', avisos: 'avisos', notifVistasEn: 'notif_vistas_en' };
+const CAMPOS_CLIENTE = { nombre: 'nombre', apellido: 'apellido', celular: 'celular', email: 'email', nacimiento: 'nacimiento', avisos: 'avisos',
+  notifVistasEn: 'notif_vistas_en', nacimientoCargadoEn: 'nacimiento_cargado_en', bonoOfrecidoEn: 'bono_ofrecido_en', encuestaEstado: 'encuesta_estado' };
 
 const aCodigo = f => f && ({
   codigo: f.codigo, clienteId: f.cliente_id, premioId: f.premio_id, premioNombre: f.premio_nombre, premioDescripcion: f.premio_descripcion,
@@ -29,8 +34,10 @@ const aAdmin = f => f && ({
 });
 const CAMPOS_ADMIN = { nombre: 'nombre', claveHash: 'clave_hash', activo: 'activo', claveTemporal: 'clave_temporal', ultimoIngreso: 'ultimo_ingreso' };
 const CAMPOS_REGLAS = { pesosPorPunto: 'pesos_por_punto', diasParaEscanear: 'dias_para_escanear', fechaDesde: 'fecha_desde', facturasPorDia: 'facturas_por_dia',
-  minutosCodigo: 'minutos_codigo', puntosPorNumeroSorteo: 'puntos_por_numero_sorteo', puntosDeVenta: 'puntos_de_venta' };
-const aPremio = f => f && ({ id: f.id, nombre: f.nombre, descripcion: f.descripcion, puntos: f.puntos, activo: f.activo, orden: f.orden });
+  diasCodigo: 'dias_codigo', puntosPorNumeroSorteo: 'puntos_por_numero_sorteo', puntosDeVenta: 'puntos_de_venta',
+  puntosBienvenida: 'puntos_bienvenida', puntosCumpleanos: 'puntos_cumpleanos', diasInactivo: 'dias_inactivo',
+  multiplicadorInactivo: 'multiplicador_inactivo', diasBono: 'dias_bono', puntosEncuesta: 'puntos_encuesta' };
+const aPremio = f => f && ({ id: f.id, nombre: f.nombre, descripcion: f.descripcion, puntos: f.puntos, activo: f.activo, orden: f.orden, marca: f.marca ?? null, imagen: f.imagen ?? null });
 const aMovimiento = f => ({ id: f.id, tipo: f.tipo, detalle: f.detalle, puntos: f.puntos, creadoEn: new Date(f.creado_en) });
 
 /** Ejecuta una consulta y convierte cualquier error de red o de la base en ErrorInfraestructura. */
@@ -76,6 +83,7 @@ export function crearSupabase(sb) {
     async actualizar(id, cambios) {
       const fila = { actualizado_en: new Date().toISOString() };
       for (const [k, v] of Object.entries(cambios)) if (CAMPOS_CLIENTE[k]) fila[CAMPOS_CLIENTE[k]] = v instanceof Date ? iso(v) : v;
+      if ('bono' in cambios) { fila.bono_multiplicador = cambios.bono?.multiplicador ?? null; fila.bono_vence_en = cambios.bono ? iso(cambios.bono.venceEn) : null; }
       return aCliente(await q('clientes', sb.from('clientes').update(fila).eq('id', id).select('*').single()));
     },
     async borrar(id) { await q('clientes', sb.from('clientes').delete().eq('id', id)); },
@@ -163,6 +171,14 @@ export function crearSupabase(sb) {
       return (await conVendidos([f]))[0];
     },
     async cancelar({ id, ahora }) { return { devueltos: await rpc(sb, 'cancelar_sorteo', { p_sorteo: id, p_ahora: iso(ahora) }) }; },
+    async ganadoSinVer(clienteId) {
+      const f = await q('sorteos', sb.from('sorteos').select(SEL_SORTEO).eq('estado', 'sorteado').eq('ganador_id', clienteId).is('ganador_visto_en', null)
+        .order('sorteado_en', { ascending: false }).limit(1).maybeSingle());
+      return f ? aSorteo(f) : null;
+    },
+    async marcarVisto(id, clienteId, ahora) {
+      await q('sorteos', sb.from('sorteos').update({ ganador_visto_en: iso(ahora) }).eq('id', id).eq('ganador_id', clienteId).is('ganador_visto_en', null));
+    },
     async sortear({ id, azar, adminId, ahora }) {
       const r = await rpc(sb, 'sortear', { p_sorteo: id, p_azar: azar, p_admin: adminId, p_ahora: iso(ahora) });
       return r ? sorteos.porId(id) : null;
@@ -249,18 +265,82 @@ export function crearSupabase(sb) {
     async paraEnvio({ clienteId, tipo }) { return rpc(sb, 'suscripciones_para', { p_cliente: clienteId, p_tipo: tipo }); }
   };
 
+  const beneficios = {
+    regalar: ({ clienteId, tipo, anio, puntos, detalle, ahora }) => rpc(sb, 'regalar_puntos', {
+      p_cliente: clienteId, p_tipo: tipo, p_anio: anio, p_puntos: puntos, p_detalle: detalle, p_ahora: iso(ahora)
+    }),
+    async cumpleaneros({ anio, mes, dia, cargadoAntes }) {
+      return (await rpc(sb, 'cumpleaneros', { p_mes: mes, p_dia: dia, p_anio: anio, p_cargado_antes: iso(cargadoAntes) })).map(aCliente);
+    },
+    async inactivos({ antes, limite }) { return (await rpc(sb, 'clientes_inactivos', { p_antes: iso(antes), p_limite: limite })).map(aCliente); },
+    async codigosPorVencer({ hasta, ahora }) {
+      return (await q('codigos_canje', sb.from('codigos_canje').select('codigo, cliente_id, premio_nombre, vence_en').eq('estado', 'pendiente')
+        .is('recordado_en', null).gt('vence_en', iso(ahora)).lte('vence_en', iso(hasta)).limit(2000)))
+        .map(f => ({ codigo: f.codigo, clienteId: f.cliente_id, premioNombre: f.premio_nombre, venceEn: new Date(f.vence_en) }));
+    },
+    async marcarRecordados(codigos, ahora) {
+      if (codigos.length) await q('codigos_canje', sb.from('codigos_canje').update({ recordado_en: iso(ahora) }).in('codigo', codigos));
+    }
+  };
+
+  const aCampana = f => f && ({ id: Number(f.id), nombre: f.nombre, desde: f.desde, hasta: f.hasta, multiplicador: Number(f.multiplicador), activa: f.activa });
+  const campanas = {
+    async listar() { return (await q('campanas', sb.from('campanas').select('*').order('desde', { ascending: false }).order('id', { ascending: false }).limit(200))).map(aCampana); },
+    async activas(dia) { return (await q('campanas', sb.from('campanas').select('*').eq('activa', true).lte('desde', dia).gte('hasta', dia))).map(aCampana); },
+    async crear(d) { return aCampana(await q('campanas', sb.from('campanas').insert(d).select('*').single())); },
+    async actualizar(id, c) { return aCampana(await q('campanas', sb.from('campanas').update(c).eq('id', id).select('*').maybeSingle())); }
+  };
+
+  const aVitrina = f => f && ({ id: Number(f.id), titulo: f.titulo, foto: f.foto, marca: f.marca ?? null, nuevo: f.nuevo, activo: f.activo, orden: f.orden });
+  const vitrina = {
+    async listar() { return (await q('vitrina', sb.from('vitrina').select('*').eq('activo', true).order('orden').order('id'))).map(aVitrina); },
+    async listarTodo() { return (await q('vitrina', sb.from('vitrina').select('*').order('orden').order('id'))).map(aVitrina); },
+    async crear(d) { return aVitrina(await q('vitrina', sb.from('vitrina').insert(d).select('*').single())); },
+    async actualizar(id, c) { return aVitrina(await q('vitrina', sb.from('vitrina').update(c).eq('id', id).select('*').maybeSingle())); }
+  };
+
+  const aPregunta = f => f && ({ id: Number(f.id), texto: f.texto, tipo: f.tipo, opciones: f.opciones ?? [], orden: f.orden, activa: f.activa });
+  const encuesta = {
+    async preguntas() { return (await q('encuesta_preguntas', sb.from('encuesta_preguntas').select('*').eq('activa', true).order('orden').order('id'))).map(aPregunta); },
+    async todasLasPreguntas() { return (await q('encuesta_preguntas', sb.from('encuesta_preguntas').select('*').order('orden').order('id'))).map(aPregunta); },
+    async crearPregunta(d) { return aPregunta(await q('encuesta_preguntas', sb.from('encuesta_preguntas').insert(d).select('*').single())); },
+    async actualizarPregunta(id, c) { return aPregunta(await q('encuesta_preguntas', sb.from('encuesta_preguntas').update(c).eq('id', id).select('*').maybeSingle())); },
+    responder: ({ clienteId, respuestas, puntos, anio, ahora }) => rpc(sb, 'responder_encuesta', {
+      p_cliente: clienteId, p_respuestas: respuestas, p_puntos: puntos, p_anio: anio, p_ahora: iso(ahora)
+    }),
+    async respuestas(limite) {
+      return (await q('encuesta_respuestas', sb.from('encuesta_respuestas').select('*, clientes(nombre)').order('creado_en', { ascending: false }).limit(limite)))
+        .map(f => ({ clienteId: f.cliente_id, clienteNombre: f.clientes?.nombre ?? null, respuestas: f.respuestas, creadoEn: new Date(f.creado_en) }));
+    }
+  };
+
+  const metricas = {
+    async panel({ desde, inactivoAntes }) {
+      const m = await rpc(sb, 'metricas_panel', { p_desde: iso(desde), p_inactivo_antes: iso(inactivoAntes) });
+      return { ...m, importe: Number(m.importe) };
+    },
+    async ranking({ desde, limite }) {
+      return (await rpc(sb, 'ranking_clientes', { p_desde: iso(desde), p_limite: limite })).map(f => ({
+        id: f.id, nombre: f.nombre, apellido: f.apellido, dni: f.dni, saldo: f.saldo, visitas: Number(f.visitas), facturas: Number(f.facturas),
+        importe: Number(f.importe), ultima: new Date(f.ultima)
+      }));
+    }
+  };
+
   return {
-    clientes, cuentas, consultas, sorteos, admin, notificaciones, suscripciones,
+    clientes, cuentas, consultas, sorteos, admin, notificaciones, suscripciones, beneficios, campanas, vitrina, encuesta, metricas,
     premios: {
-      async listar() { return q('premios', sb.from('premios').select('*').eq('activo', true).order('orden')); },
-      async porId(id) { return q('premios', sb.from('premios').select('*').eq('id', id).maybeSingle()); }
+      async listar() { return (await q('premios', sb.from('premios').select('*').eq('activo', true).order('orden'))).map(aPremio); },
+      async porId(id) { return aPremio(await q('premios', sb.from('premios').select('*').eq('id', id).maybeSingle())); }
     },
     reglas: {
       async obtener() {
         const f = await q('reglas', sb.from('reglas').select('*').eq('id', 1).maybeSingle());
         return f ? {
           pesosPorPunto: f.pesos_por_punto, diasParaEscanear: f.dias_para_escanear, fechaDesde: f.fecha_desde, facturasPorDia: f.facturas_por_dia,
-          minutosCodigo: f.minutos_codigo, puntosPorNumeroSorteo: f.puntos_por_numero_sorteo, cuitEmisor: f.cuit_emisor, puntosDeVenta: f.puntos_de_venta
+          diasCodigo: f.dias_codigo, puntosPorNumeroSorteo: f.puntos_por_numero_sorteo, cuitEmisor: f.cuit_emisor, puntosDeVenta: f.puntos_de_venta,
+          puntosBienvenida: f.puntos_bienvenida, puntosCumpleanos: f.puntos_cumpleanos, diasInactivo: f.dias_inactivo,
+          multiplicadorInactivo: f.multiplicador_inactivo == null ? undefined : Number(f.multiplicador_inactivo), diasBono: f.dias_bono, puntosEncuesta: f.puntos_encuesta
         } : {};
       }
     },

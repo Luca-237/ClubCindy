@@ -16,6 +16,10 @@
  * @property {{puntos:boolean, sorteos:boolean, codigos:boolean, promociones:boolean}} avisos
  * @property {number} saldo
  * @property {Date|null} notifVistasEn  hasta cuando vio la bandeja de notificaciones
+ * @property {Date|null} nacimientoCargadoEn
+ * @property {{multiplicador:number, venceEn:Date}|null} bono  multiplicador para la proxima compra
+ * @property {Date|null} bonoOfrecidoEn
+ * @property {'respondida'|'descartada'|null} encuestaEstado
  */
 
 export const PUERTOS = Object.freeze({
@@ -47,7 +51,26 @@ export const PUERTOS = Object.freeze({
    * - proximo(ahora): el programado mas cercano con fecha futura, o null.
    * - cancelar: devuelve los puntos de los numeros vendidos. - sortear: null si ya no estaba programado.
    */
-  sorteos: ['proximo', 'listar', 'porId', 'crear', 'actualizar', 'cancelar', 'sortear'],
+  sorteos: ['proximo', 'listar', 'porId', 'crear', 'actualizar', 'cancelar', 'sortear', 'ganadoSinVer', 'marcarVisto'],
+
+  /** Campañas de puntos (multiplicador por rango de dias). activas(dia) = las activas que incluyen ese dia 'YYYY-MM-DD'. */
+  campanas: ['listar', 'activas', 'crear', 'actualizar'],
+
+  /**
+   * Regalos y avisos automaticos.
+   * - regalar: una vez por cliente, tipo y año; devuelve el saldo nuevo o null si ya lo tenia.
+   * - cumpleaneros({mes, dia, anio, cargadoAntes}), inactivos({antes, limite}), codigosPorVencer({hasta, ahora}).
+   */
+  beneficios: ['regalar', 'cumpleaneros', 'inactivos', 'codigosPorVencer', 'marcarRecordados'],
+
+  /** Vitrina de productos de la app (editable desde el panel). */
+  vitrina: ['listar', 'listarTodo', 'crear', 'actualizar'],
+
+  /** Encuesta despues de la primera compra. responder: guarda una vez y regala puntos; null si ya respondio. */
+  encuesta: ['preguntas', 'todasLasPreguntas', 'crearPregunta', 'actualizarPregunta', 'responder', 'respuestas'],
+
+  /** Numeros para el tablero del panel. */
+  metricas: ['panel', 'ranking'],
 
   /** Datos del panel de administracion (administradores, busquedas, ajustes e historial). */
   admin: ['adminPorUsuario', 'adminPorId', 'listarAdmins', 'crearAdmin', 'actualizarAdmin', 'buscarClientes', 'ajustarPuntos',

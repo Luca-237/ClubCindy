@@ -93,7 +93,7 @@ test('notificaciones: a todos y a uno, bandeja, leidas y avisos al celular segun
     clavePublica: () => 'CLAVE',
     async enviar(s, datos) { enviados.push({ endpoint: s.endpoint, datos }); return s.endpoint.endsWith('/vieja') ? { ok: false, vencida: true } : { ok: true, vencida: false }; }
   };
-  const mem = crearMemoria({ sorteos: [] });
+  const mem = crearMemoria({ reglas: { puntosBienvenida: 0 }, sorteos: [] });
   let ids = 0;
   const credenciales = { nuevoId: () => 'u' + (++ids), hashear: async c => 'h:' + c, verificar: async (c, h) => h === 'h:' + c };
   const puertos = { ...mem, push, gestion: crearGestionDemo([]), credenciales, reloj, azar: { siguiente: () => 0.5 } };
@@ -164,7 +164,7 @@ test('notificaciones: a todos y a uno, bandeja, leidas y avisos al celular segun
 });
 
 test('notificaciones: sin claves de push quedan solo en la bandeja', async () => {
-  const mem = crearMemoria({ sorteos: [] });
+  const mem = crearMemoria({ reglas: { puntosBienvenida: 0 }, sorteos: [] });
   const credenciales = { nuevoId: () => 'u1', hashear: async c => 'h:' + c, verificar: async () => true };
   const puertos = { ...mem, push: crearWebPush({}), gestion: crearGestionDemo([]), credenciales, reloj: { ahora: () => new Date(AHORA) }, azar: { siguiente: () => 0.5 } };
   const casos = crearCasosDeUso(puertos), adm = crearCasosAdmin(puertos);

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icono, Accion, CuentaRegresiva } from '../componentes/basicos.jsx';
-import { condicionFactura, fechaCorta, fechaHora, iconoMovimiento, pesos } from '../nucleo/formato.js';
-import { NOVEDADES } from '../nucleo/contenido.js';
+import { condicionFactura, diaMes, fechaCorta, fechaHora, iconoMovimiento, pesos, veces } from '../nucleo/formato.js';
 import { Vitrina } from '../componentes/Vitrina.jsx';
 import { TarjetaAvisos } from '../componentes/Avisos.jsx';
 
@@ -16,7 +15,20 @@ export function FilasMovimientos({ movimientos }) {
   ));
 }
 
-function Novedades() {
+/** Lo que hoy le conviene saber: campaña activa, bono personal, cumpleaños y como sumar. */
+function novedadesDe(r, abrirPerfil, ir) {
+  const n = [];
+  if (r.campana) n.push({ titulo: `Puntos ${veces(r.campana.multiplicador)}: ${r.campana.nombre}`, texto: `Tus facturas suman ${veces(r.campana.multiplicador)} hasta el ${diaMes(r.campana.hasta)}.`, color: '#e84e1b', accion: () => ir('escaner'), boton: 'Escanear factura' });
+  if (r.bono && (!r.campana || r.bono.multiplicador > r.campana.multiplicador)) n.push({ titulo: `Te extrañamos: ${veces(r.bono.multiplicador)} en tu próxima compra`, texto: `Válido hasta el ${fechaCorta(r.bono.venceEn)}. Se usa en la próxima factura que escanees.`, color: '#8a2d0f', accion: () => ir('escaner'), boton: 'Escanear factura' });
+  if (r.reglas.puntosCumpleanos > 0) n.push(r.cliente.nacimiento
+    ? { titulo: 'Tu cumple suma', texto: `El día de tu cumpleaños te regalamos ${r.reglas.puntosCumpleanos} puntos.`, color: '#141414' }
+    : { titulo: `Tu cumple suma ${r.reglas.puntosCumpleanos} pts`, texto: 'Cargá tu fecha de nacimiento y te los regalamos ese día.', color: '#141414', accion: abrirPerfil, boton: 'Cargar mi cumpleaños' });
+  n.push({ titulo: 'Cada compra suma', texto: `1 punto cada ${pesos(r.reglas.pesosPorPunto)}. Escaneá el QR de tu factura.`, color: r.campana ? '#141414' : '#e84e1b' });
+  return n;
+}
+
+function Novedades({ lista }) {
+  const NOVEDADES = lista;
   const ref = useRef(null);
   const [actual, setActual] = useState(0);
   useEffect(() => {
@@ -26,12 +38,13 @@ function Novedades() {
     return () => n.removeEventListener('scroll', alMover);
   }, []);
   return <div className="newsw">
-    <div className="news" ref={ref}>{NOVEDADES.map(n => <article key={n.titulo} style={{ background: n.color }}><h3>{n.titulo}</h3><p>{n.texto}</p></article>)}</div>
+    <div className="news" ref={ref}>{NOVEDADES.map(n => <article key={n.titulo} style={{ background: n.color }}><h3>{n.titulo}</h3><p>{n.texto}</p>
+      {n.accion && <button type="button" className="newsb" onClick={n.accion}>{n.boton} <Icono n="chev" /></button>}</article>)}</div>
     <div className="dots" aria-hidden="true">{NOVEDADES.map((n, i) => <i key={n.titulo} className={i === actual ? 'on' : ''} />)}</div>
   </div>;
 }
 
-export function Inicio({ r, ir, abrirHoja, abrirPerfil, abrirAvisos, avisos, tema, escritorio = false }) {
+export function Inicio({ r, club, ir, abrirHoja, abrirPerfil, abrirAvisos, avisos, tema, escritorio = false }) {
   const sinLeer = r.notificacionesSinLeer ?? 0;
   const { cliente, saldo, proximoPremio: nx, sorteo } = r;
   const pc = nx ? Math.max(0, Math.min(100, saldo / nx.puntos * 100)) : 0;
@@ -63,7 +76,7 @@ export function Inicio({ r, ir, abrirHoja, abrirPerfil, abrirAvisos, avisos, tem
       <Accion icono="help" texto="Cómo funciona" onClick={() => abrirHoja('como')} />
     </div>
     <TarjetaAvisos avisos={avisos} />
-    <Novedades />
+    <Novedades lista={novedadesDe(r, abrirPerfil, ir)} />
     {sorteo ? <div className="c rf">
       <div className="rfh"><span className="ci"><Icono n="ticket" /></span><div className="tx"><b>Próximo sorteo</b><small>Premio: {sorteo.premio}</small></div></div>
       {sorteo.descripcion && <p className="rfd">{sorteo.descripcion}</p>}
@@ -85,6 +98,6 @@ export function Inicio({ r, ir, abrirHoja, abrirPerfil, abrirAvisos, avisos, tem
     </div>
     <p className="note nota">Sumás 1 punto cada {pesos(r.reglas.pesosPorPunto)} de compra escaneando el QR de tu factura{condicionFactura(r.reglas) ? ' ' + condicionFactura(r.reglas) : ''}.</p>
     </div>
-    <Vitrina />
+    <Vitrina club={club} />
   </>;
 }

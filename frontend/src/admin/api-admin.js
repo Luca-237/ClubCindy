@@ -79,6 +79,18 @@ export function crearApiAdmin({ base, alVencer }) {
 
     listarNotificaciones: () => pedir('GET', '/notificaciones'),
     alcanceNotificacion: (tipo, cliente) => pedir('GET', '/notificaciones/alcance' + q({ tipo, cliente })),
-    enviarNotificacion: d => pedir('POST', '/notificaciones', d)
+    enviarNotificacion: d => pedir('POST', '/notificaciones', d),
+
+    listarCampanas: () => pedir('GET', '/campanas'),
+    crearCampana: d => pedir('POST', '/campanas', d),
+    actualizarCampana: (c, d) => pedir('PATCH', '/campanas/' + c, d),
+    listarVitrina: () => pedir('GET', '/vitrina'),
+    crearVitrina: d => pedir('POST', '/vitrina', d),
+    actualizarVitrina: (v, d) => pedir('PATCH', '/vitrina/' + v, d),
+    resultadosEncuesta: () => pedir('GET', '/encuesta'),
+    listarPreguntas: () => pedir('GET', '/encuesta/preguntas'),
+    crearPregunta: d => pedir('POST', '/encuesta/preguntas', d),
+    actualizarPregunta: (p, d) => pedir('PATCH', '/encuesta/preguntas/' + p, d),
+    metricas: dias => pedir('GET', '/metricas' + q({ dias }))
   };
 }

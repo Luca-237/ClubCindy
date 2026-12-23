@@ -468,3 +468,32 @@ body{background:light-dark(#d9d9d9,#000)}
 .avi{align-items:flex-start}
 .avi .avt{display:block;font-size:14px;margin:2px 0 4px;white-space:pre-line}
 .avi.nueva b::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--or);margin-left:8px;vertical-align:middle}
+
+/* Retencion: novedades con accion, premios por marca, encuesta y premio ganado */
+.news article{position:relative}
+.newsb{align-self:flex-start;margin-top:8px;display:inline-flex;align-items:center;gap:4px;border:0;border-radius:16px;padding:5px 10px 5px 12px;background:rgba(255,255,255,.18);color:#fff;font:600 13px Inter,sans-serif;cursor:pointer}
+.newsb .ic{width:16px;height:16px}
+.news article:has(.newsb){height:auto;min-height:118px}
+.vtf{position:relative}
+.vtn{position:absolute;top:6px;left:6px;background:var(--or);color:#fff;font:600 11px Inter,sans-serif;font-style:normal;border-radius:10px;padding:2px 8px}
+.pgt{font:600 14px Inter,sans-serif;color:var(--am);text-transform:uppercase;letter-spacing:.5px;margin:18px 16px 8px}
+.rw .ci.cimg{background:#fff;overflow:hidden;padding:0}
+.rw .ci.cimg img{width:100%;height:100%;object-fit:cover}
+.rw[aria-disabled=true] .ci.cimg img{opacity:.55}
+.rw small.falta{color:var(--or);font-weight:600}
+.tm.ok{background:var(--soft);color:var(--or)}
+.done .top .chip{margin-top:12px}
+.enc{border:0;margin:0 0 14px;padding:0}
+.enc legend{font-weight:600;font-size:15px;margin-bottom:8px;padding:0}
+.estrellas{display:flex;gap:6px}
+.estrellas button{border:0;background:none;padding:4px;cursor:pointer;color:var(--al)}
+.estrellas .ic{width:32px;height:32px;fill:currentColor;stroke:light-dark(#c8c8c8,#555)}
+.estrellas button.on{color:#f5a623}.estrellas button.on .ic{stroke:#f5a623}
+.opcs{display:flex;flex-wrap:wrap;gap:8px}
+.opcs button{border:1px solid var(--al);background:var(--ac);color:var(--at);border-radius:18px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer}
+.opcs button[aria-pressed=true]{border-color:var(--or);background:var(--soft);color:var(--or);font-weight:600}
+.enc textarea{width:100%;box-sizing:border-box;border:1px solid var(--al);border-radius:10px;padding:10px;font:inherit;background:var(--ac);color:var(--at);resize:vertical}
+.sbody .err{color:var(--bad);font-size:13px}
+.enc-ok{text-align:center;padding:8px 0}.enc-ok .badge{margin:0 auto 10px}.enc-ok p{color:var(--am)}
+.ganaste{display:flex;flex-direction:column;align-items:center;padding:8px 0}
+.ganaste .ic{width:56px;height:56px;color:var(--or)}

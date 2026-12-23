@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { VITRINA } from '../nucleo/contenido.js';
 
 // Busca el contenedor que scrollea (en celular el panel de Inicio; en computadora la pagina larga).
@@ -12,7 +12,7 @@ function contenedorConScroll(el) {
 
 const Tarjeta = ({ p, i }) => (
   <figure className="vt" style={{ '--d': `${(i % 6) * -0.7}s` }}>
-    <span className="vtf"><img src={p.foto} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable="false" /></span>
+    <span className="vtf"><img src={p.foto} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable="false" />{p.nuevo && <em className="vtn">Nuevo</em>}</span>
     <figcaption>{p.titulo}</figcaption>
   </figure>
 );
@@ -22,8 +22,11 @@ const Tarjeta = ({ p, i }) => (
  * y ademas se pueden correr a mano: con el dedo, la rueda/trackpad o arrastrando con el mouse.
  * Lo que la persona corre a mano se suma al movimiento del scroll (no se pisa).
  */
-export function Vitrina() {
+export function Vitrina({ club }) {
   const caja = useRef(null), filas = useRef([]);
+  // La arma el panel; si la API no responde, queda la seleccion de siempre.
+  const [items, setItems] = useState(VITRINA);
+  useEffect(() => { club?.vitrina().then(v => { if (v?.length) setItems(v); }).catch(() => {}); }, [club]);
   useEffect(() => {
     const el = caja.current, cont = contenedorConScroll(el);
     const extra = [0, 0];      // cuanto corrio la persona cada fila a mano
@@ -80,14 +83,15 @@ export function Vitrina() {
       arrastres.forEach(q => q());
       cont.removeEventListener('scroll', pedir); window.removeEventListener('resize', pedir);
     };
-  }, []);
+  }, [items]);
 
-  const otra = [...VITRINA.slice(6), ...VITRINA.slice(0, 6)];
+  const mitad = Math.ceil(items.length / 2);
+  const otra = [...items.slice(mitad), ...items.slice(0, mitad)];
   return <section className="vit" ref={caja} aria-label="Elegidos de Cindy">
     <div className="vith"><h3>Elegidos de Cindy</h3><p>Marroquinería que encontrás en el local.</p></div>
-    {[VITRINA, otra].map((lista, f) => (
+    {[items, otra].map((lista, f) => (
       <div className="vitr" key={f} ref={n => { filas.current[f] = n; }} tabIndex={0} aria-label={`Fila ${f + 1} de artículos, se puede deslizar`}>
-        <div className="vitc">{lista.map((p, i) => <Tarjeta p={p} i={i + f * 3} key={p.titulo} />)}</div>
+        <div className="vitc">{lista.map((p, i) => <Tarjeta p={p} i={i + f * 3} key={(p.id ?? p.titulo) + '-' + i} />)}</div>
       </div>
     ))}
   </section>;

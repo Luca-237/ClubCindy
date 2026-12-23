@@ -5,7 +5,9 @@ import { pesos } from '../nucleo/formato.js';
 
 const aFormulario = r => ({
   pesosPorPunto: String(r.pesosPorPunto), puntosPorNumeroSorteo: String(r.puntosPorNumeroSorteo),
-  facturasPorDia: String(r.facturasPorDia), minutosCodigo: String(r.minutosCodigo),
+  facturasPorDia: String(r.facturasPorDia), diasCodigo: String(r.diasCodigo),
+  puntosBienvenida: String(r.puntosBienvenida), puntosCumpleanos: String(r.puntosCumpleanos), puntosEncuesta: String(r.puntosEncuesta),
+  diasInactivo: String(r.diasInactivo), multiplicadorInactivo: String(r.multiplicadorInactivo).replace('.', ','), diasBono: String(r.diasBono),
   diasParaEscanear: r.diasParaEscanear ? String(r.diasParaEscanear) : '', fechaDesde: r.fechaDesde ?? '',
   puntosDeVenta: (r.puntosDeVenta ?? []).join(', ')
 });
@@ -68,11 +70,40 @@ export function Reglas({ api, alCambiar }) {
         <label>Puntos por número de sorteo
           <input {...campo('puntosPorNumeroSorteo')} type="number" min="1" step="1" required />
         </label>
-        <label>Vigencia del código de canje (minutos)
-          <input {...campo('minutosCodigo')} type="number" min="1" step="1" required />
-          <small>Si no se usa en la caja en ese tiempo, vence y los puntos vuelven.</small>
+        <label>Vigencia del código de canje (días)
+          <input {...campo('diasCodigo')} type="number" min="1" max="365" step="1" required />
+          <small>Una semana antes de vencer se le recuerda al cliente. Si no lo usa, vence y los puntos vuelven.</small>
         </label>
         <p className="ad-nota">Los puntos de cada premio se cambian en Premios.</p>
+      </fieldset>
+      <fieldset className="ad-caja">
+        <legend>Regalos</legend>
+        <label>Puntos de bienvenida
+          <input {...campo('puntosBienvenida')} type="number" min="0" step="1" required />
+          <small>{Number(d.puntosBienvenida) > 0 ? `Equivalen a una compra de ${pesos(Number(d.puntosBienvenida) * (Number(d.pesosPorPunto) || 0))}. Se dan una sola vez, al sumarse.` : 'En 0 no se regala nada.'}</small>
+        </label>
+        <label>Puntos de cumpleaños
+          <input {...campo('puntosCumpleanos')} type="number" min="0" step="1" required />
+          <small>El día del cumpleaños, una vez por año. Solo si cargó la fecha al menos 30 días antes.</small>
+        </label>
+        <label>Puntos por responder la encuesta
+          <input {...campo('puntosEncuesta')} type="number" min="0" step="1" required />
+          <small>La encuesta aparece después de la primera compra. Las preguntas se editan en Encuesta.</small>
+        </label>
+      </fieldset>
+      <fieldset className="ad-caja">
+        <legend>Clientes que dejan de venir</legend>
+        <label>Días sin comprar
+          <input {...campo('diasInactivo')} type="number" min="1" max="3650" step="1" required />
+          <small>Pasado ese tiempo se le ofrece multiplicar los puntos de su próxima compra.</small>
+        </label>
+        <label>Multiplicador
+          <input {...campo('multiplicadorInactivo')} inputMode="decimal" required />
+          <small>Ej. 2 duplica los puntos; 1,5 suma la mitad más. En 1 no se ofrece.</small>
+        </label>
+        <label>Días para usarlo
+          <input {...campo('diasBono')} type="number" min="1" max="365" step="1" required />
+        </label>
       </fieldset>
       <Falla texto={acc.error} />
       <div className="ad-pie izq">

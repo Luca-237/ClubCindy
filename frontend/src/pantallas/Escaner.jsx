@@ -47,6 +47,7 @@ export function Escaner({ abierta, alCerrar, alLeer, resultado, alOtra, alInicio
             <div className={'badge' + (resultado.ok ? '' : ' bad')}><Icono n={resultado.ok ? 'check' : 'x'} /></div>
             <h2>{resultado.ok ? `¡Sumaste ${resultado.puntos} puntos!` : 'No pudimos sumar esta factura'}</h2>
             <p>{resultado.ok ? `Tu saldo ahora es ${resultado.saldo} pts.` : resultado.mensaje}</p>
+            {resultado.ok && resultado.multiplicador > 1 && <span className="chip">Puntos x{String(resultado.multiplicador).replace('.', ',')}: eran {resultado.puntosBase} pts</span>}
           </div>
           {resultado.comprobante && (
             <div className="kv">

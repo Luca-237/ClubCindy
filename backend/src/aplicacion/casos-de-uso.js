@@ -4,7 +4,9 @@
 import { ErrorDominio, CODIGOS } from '../dominio/errores.js';
 import { diaArgentina, inicioDiaArgentina } from '../dominio/fechas.js';
 import { leerQrArca, QrInvalido, claveComprobante, nombreComprobante } from '../dominio/factura-qr.js';
-import { crearReglas, participaPuntoDeVenta } from '../dominio/reglas.js';
+import { crearReglas, participaPuntoDeVenta, multiplicar } from '../dominio/reglas.js';
+import { multiplicadorDelDia, validarRespuestas } from '../dominio/retencion.js';
+import { crearAvisador } from './avisos.js';
 import { validarFactura, mensajeCliente } from '../dominio/validacion-factura.js';
 import { generarCodigoCanje, normalizarCodigo, esCodigoValido, vencimientoCodigo, generarNumeroSorteo, proximoPremio } from '../dominio/canje.js';
 import { validarRegistro, validarPerfil, validarAvisos, validarContrasena, normalizarDni, AVISOS_POR_DEFECTO } from '../dominio/perfil.js';
@@ -17,7 +19,11 @@ const saldoInsuficiente = () => new ErrorDominio(CODIGOS.SALDO_INSUFICIENTE, 'No
 /**
  * @param {object} p  adaptadores de cada puerto (ver puertos.js)
  */
-export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas, sorteos, notificaciones, suscripciones, push, gestion, auditoria, credenciales, reloj, azar }) {
+export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas, sorteos, notificaciones, suscripciones, push,
+  beneficios, campanas, vitrina, encuesta, gestion, auditoria, credenciales, reloj, azar }) {
+  const avisar = crearAvisador({ notificaciones, suscripciones, push, reloj });
+  const anio = () => Number(diaArgentina(reloj.ahora()).slice(0, 4));
+  const bonoVigente = c => (c.bono && new Date(c.bono.venceEn) > reloj.ahora() ? c.bono : null);
   const leerReglas = async () => crearReglas(await reglas.obtener());
   const azarFn = () => azar.siguiente();
 
@@ -45,7 +51,16 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
       if (await clientes.porCelular(celular)) throw new ErrorDominio(CODIGOS.YA_REGISTRADO, 'Ya hay una cuenta con ese celular. Ingresá con tu contraseña.', { campo: 'celular' });
       const authId = credenciales.nuevoId();
       const claveHash = await credenciales.hashear(contrasena);
-      const cliente = await clientes.crear({ authId, nombre, dni, celular, claveHash, avisos: { ...AVISOS_POR_DEFECTO }, aceptaTerminosEn: reloj.ahora() });
+      let cliente = await clientes.crear({ authId, nombre, dni, celular, claveHash, avisos: { ...AVISOS_POR_DEFECTO }, aceptaTerminosEn: reloj.ahora() });
+      const r = await leerReglas();
+      if (r.puntosBienvenida > 0) {
+        const saldo = await beneficios.regalar({ clienteId: cliente.id, tipo: 'bienvenida', anio: anio(), puntos: r.puntosBienvenida, detalle: 'Regalo de bienvenida al club', ahora: reloj.ahora() });
+        if (saldo !== null) {
+          cliente = { ...cliente, saldo };
+          await avisar({ clienteId: cliente.id, tipo: 'puntos', alCelular: false, titulo: `¡Bienvenida al club! Te regalamos ${r.puntosBienvenida} puntos`,
+            cuerpo: 'Ya podés usarlos para canjear premios o comprar números para el sorteo.' }).catch(() => {});
+        }
+      }
       return { authId, cliente };
     },
 
@@ -80,10 +95,14 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
     async resumen(authId) {
       const c = await clienteDe(authId);
       const sorteo = await sorteos.proximo(reloj.ahora());
-      const [r, movs, codigos, numeros, lista, avisos] = await Promise.all([
+      const hoy = diaArgentina(reloj.ahora());
+      const [r, movs, codigos, numeros, lista, avisos, activas, ganado, compras, preguntas] = await Promise.all([
         leerReglas(), consultas.movimientos(c.id, 20), consultas.codigosDe(c.id, 20),
-        sorteo ? consultas.numerosDe(c.id, sorteo.fecha) : [], premios.listar(), bandeja(c)
+        sorteo ? consultas.numerosDe(c.id, sorteo.fecha) : [], premios.listar(), bandeja(c),
+        campanas.activas(hoy), sorteos.ganadoSinVer(c.id),
+        c.encuestaEstado === 'respondida' ? 0 : consultas.escaneosDesde(c.id, new Date(0)), c.encuestaEstado === 'respondida' ? [] : encuesta.preguntas()
       ]);
+      const campana = activas.sort((a, b) => b.multiplicador - a.multiplicador)[0] ?? null;
       return {
         cliente: c,
         saldo: c.saldo,
@@ -91,9 +110,17 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
         movimientos: movs,
         codigos,
         notificacionesSinLeer: avisos.filter(n => !n.leida).length,
+        campana: campana && { nombre: campana.nombre, multiplicador: campana.multiplicador, hasta: campana.hasta },
+        bono: bonoVigente(c),
+        // sorteo que gano y todavia no vio: la app se lo muestra apenas entra
+        premioGanado: ganado && { id: ganado.id, premio: ganado.premio, descripcion: ganado.descripcion, numero: ganado.numeroGanador, fecha: ganado.fecha },
+        // la encuesta aparece sola despues de la primera compra; si dice "ahora no", queda en el perfil
+        encuestaPendiente: !c.encuestaEstado && compras > 0 && preguntas.length > 0,
+        encuestaDisponible: c.encuestaEstado !== 'respondida' && compras > 0 && preguntas.length > 0,
         // null si no hay ningun sorteo programado
         sorteo: sorteo && { fecha: sorteo.fecha, premio: sorteo.premio, descripcion: sorteo.descripcion, costo: r.puntosPorNumeroSorteo, numeros },
-        reglas: { pesosPorPunto: r.pesosPorPunto, diasParaEscanear: r.diasParaEscanear, fechaDesde: r.fechaDesde, minutosCodigo: r.minutosCodigo }
+        reglas: { pesosPorPunto: r.pesosPorPunto, diasParaEscanear: r.diasParaEscanear, fechaDesde: r.fechaDesde, diasCodigo: r.diasCodigo,
+          puntosCumpleanos: r.puntosCumpleanos, puntosEncuesta: r.puntosEncuesta }
       };
     },
 
@@ -115,11 +142,23 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
       let res = validarFactura({ qr, errorLectura, comprobante, usadaEn: uso?.usadaEn ?? null, escaneosHoy, reglas: r, hoy: diaArgentina(ahora) });
       let saldo = c.saldo;
 
+      // Campaña del dia o bono por inactividad: vale el mayor (no se acumulan).
+      let extra = null;
+      if (res.ok) {
+        const camp = multiplicadorDelDia(await campanas.activas(diaArgentina(ahora)), diaArgentina(ahora));
+        const bono = bonoVigente(c)?.multiplicador ?? 1;
+        const factor = Math.max(camp, bono);
+        if (factor > 1) {
+          extra = { factor, porBono: bono >= camp, puntosBase: res.puntos };
+          res = { ...res, puntos: multiplicar(res.puntos, factor) };
+        }
+      }
+
       if (res.ok) {
         try {
           saldo = await cuentas.acreditarFactura({
             clienteId: c.id, clave, comprobante: qr, puntos: res.puntos,
-            detalle: 'Factura ' + nombreComprobante(qr), ahora,
+            detalle: 'Factura ' + nombreComprobante(qr) + (extra ? ` (puntos x${String(extra.factor).replace('.', ',')})` : ''), ahora,
             desdeDia: inicioDiaArgentina(ahora), maximoDiario: r.facturasPorDia
           });
         } catch (e) {
@@ -134,7 +173,11 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
       await auditoria.registrarEscaneo({ clienteId: c.id, clave, ok: res.ok, controlFallido: res.controlFallido, pasos: res.pasos, ahora })
         .catch(() => { /* la auditoria no debe tumbar el escaneo */ });
 
-      return { ...res, comprobante: qr ? nombreComprobante(qr) : null, importe: qr?.importe ?? null, saldo };
+      // el bono se usa una sola vez
+      if (res.ok && extra?.porBono) await clientes.actualizar(c.id, { bono: null }).catch(() => {});
+
+      return { ...res, comprobante: qr ? nombreComprobante(qr) : null, importe: qr?.importe ?? null, saldo,
+        multiplicador: res.ok && extra ? extra.factor : 1, puntosBase: res.ok && extra ? extra.puntosBase : res.puntos };
     },
 
     /** Lista de premios. */
@@ -182,6 +225,14 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
     async actualizarPerfil(authId, datos) {
       const c = await clienteDe(authId);
       const cambios = validarPerfil(datos, { hoy: diaArgentina(reloj.ahora()) });
+      // La fecha de nacimiento se carga una sola vez (de ella depende el regalo de cumpleaños).
+      if ('nacimiento' in cambios) {
+        if (c.nacimiento && cambios.nacimiento !== c.nacimiento) {
+          throw new ErrorDominio(CODIGOS.DATOS_INVALIDOS, 'La fecha de nacimiento ya está cargada. Si hay un error, pedí que la corrijan en el local.', { campo: 'nacimiento' });
+        }
+        if (c.nacimiento) delete cambios.nacimiento;
+        else if (cambios.nacimiento) cambios.nacimientoCargadoEn = reloj.ahora();
+      }
       if (cambios.celular && cambios.celular !== c.celular) {
         const otro = await clientes.porCelular(cambios.celular);
         if (otro && otro.id !== c.id) throw new ErrorDominio(CODIGOS.YA_REGISTRADO, 'Ese celular ya está registrado en el club.', { campo: 'celular' });
@@ -221,6 +272,38 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
     async desuscribirPush(authId, { endpoint } = {}) {
       const c = await clienteDe(authId);
       if (typeof endpoint === 'string' && endpoint) await suscripciones.borrar({ clienteId: c.id, endpoint });
+      return { ok: true };
+    },
+
+    // ---- Sorteo ganado, vitrina y encuesta ----
+
+    async verPremioGanado(authId, sorteoId) {
+      const c = await clienteDe(authId);
+      await sorteos.marcarVisto(Number(sorteoId), c.id, reloj.ahora());
+      return { ok: true };
+    },
+
+    listarVitrina: () => vitrina.listar(),
+
+    async preguntasEncuesta(authId) {
+      const c = await clienteDe(authId);
+      const r = await leerReglas();
+      return { preguntas: c.encuestaEstado === 'respondida' ? [] : await encuesta.preguntas(), puntos: r.puntosEncuesta, estado: c.encuestaEstado };
+    },
+
+    async responderEncuesta(authId, { respuestas } = {}) {
+      const c = await clienteDe(authId);
+      if (c.encuestaEstado === 'respondida') throw new ErrorDominio(CODIGOS.CONFLICTO, 'Ya respondiste la encuesta. ¡Gracias!');
+      const r = await leerReglas();
+      const lista = validarRespuestas(await encuesta.preguntas(), respuestas);
+      const saldo = await encuesta.responder({ clienteId: c.id, respuestas: lista, puntos: r.puntosEncuesta, anio: anio(), ahora: reloj.ahora() });
+      if (saldo === null) throw new ErrorDominio(CODIGOS.CONFLICTO, 'Ya respondiste la encuesta. ¡Gracias!');
+      return { saldo, puntos: r.puntosEncuesta };
+    },
+
+    async descartarEncuesta(authId) {
+      const c = await clienteDe(authId);
+      if (!c.encuestaEstado) await clientes.actualizar(c.id, { encuestaEstado: 'descartada' });
       return { ok: true };
     },
 

@@ -11,7 +11,7 @@ const AHORA = new Date('2026-12-22T15:00:00Z');
 
 // Los recorridos usan reglas fijas (1 punto cada $ 1.000, solo el PV 12 y 7 dias de plazo) para
 // probar cada control; las reglas actuales del club (1 %, todas las facturas) tienen su propia prueba.
-const REGLAS_RECORRIDO = { pesosPorPunto: 1000, puntosDeVenta: [12], diasParaEscanear: 7 };
+const REGLAS_RECORRIDO = { puntosBienvenida: 0, pesosPorPunto: 1000, puntosDeVenta: [12], diasParaEscanear: 7 };
 
 function armarPrueba({ reglas = REGLAS_RECORRIDO, gestion: gestionPropia } = {}) {
   let ahora = new Date(AHORA);
@@ -130,7 +130,7 @@ test('codigo vencido devuelve puntos y la caja no lo acepta', async () => {
   await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });
   await casos.escanear('u1', qr(1)); // 126
   const c = await casos.canjear('u1', 'd10'); // 26
-  avanzar(31 * 60_000);
+  avanzar(31 * 86_400_000);
   await codigoDe(casos.aplicarCodigo(c.codigo), 'CODIGO_VENCIDO');
   const r = await casos.resumen('u1');
   assert.equal(r.saldo, 126);
@@ -181,7 +181,7 @@ test('perfil, avisos y baja', async () => {
 });
 
 test('si falla el sistema de gestion, no se suman puntos y el error sube', async () => {
-  const mem = crearMemoria();
+  const mem = crearMemoria({ reglas: { puntosBienvenida: 0 } });
   const casos = crearCasosDeUso({ ...mem, gestion: { buscarComprobante: async () => { throw new Error('caido'); } },
     credenciales: { nuevoId: () => 'u1', hashear: async c => c, verificar: async () => true }, reloj: { ahora: () => AHORA }, azar: { siguiente: Math.random } });
   await casos.registrar({ nombre: 'Carla', dni: '15550142', celular: '3515550142', contrasena: 'clave1234', aceptaTerminos: true });

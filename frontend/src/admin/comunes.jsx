@@ -51,7 +51,7 @@ export const Vacio = ({ texto }) => <p className="ad-vacio">{texto}</p>;
 export const Cargando = () => <p className="ad-vacio">Cargando...</p>;
 
 export function Estado({ valor }) {
-  const t = { pendiente: 'Pendiente', usado: 'Usado', vencido: 'Vencido', programado: 'Programado', sorteado: 'Sorteado', cancelado: 'Cancelado', activo: 'Activo', inactivo: 'Inactivo' }[valor] ?? valor;
+  const t = { pendiente: 'Pendiente', usado: 'Usado', vencido: 'Vencido', programado: 'Programado', terminada: 'Terminada', sorteado: 'Sorteado', cancelado: 'Cancelado', activo: 'Activo', inactivo: 'Inactivo' }[valor] ?? valor;
   return <span className={'ad-estado ' + valor}>{t}</span>;
 }
 

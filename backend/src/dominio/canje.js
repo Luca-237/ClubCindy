@@ -13,7 +13,7 @@ export function generarCodigoCanje(azar) {
 export const normalizarCodigo = c => String(c ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 export const esCodigoValido = c => /^[A-HJ-NP-Z2-9]{6}$/.test(c);
 
-export const vencimientoCodigo = (ahora, reglas) => new Date(ahora.getTime() + reglas.minutosCodigo * 60_000);
+export const vencimientoCodigo = (ahora, reglas) => new Date(ahora.getTime() + reglas.diasCodigo * 86_400_000);
 
 /** Numero de sorteo de 4 cifras, '0001' a '9999'. */
 export const generarNumeroSorteo = azar => String(Math.floor(azar() * 9999) + 1).padStart(4, '0');

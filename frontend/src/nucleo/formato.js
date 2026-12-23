@@ -24,10 +24,18 @@ export function partesRestantes(hasta, ahora = Date.now()) {
   });
 }
 
-export const iconoMovimiento = tipo => ({ factura: 'receipt', canje: 'ticket', sorteo: 'ticket', vencimiento: 'undo', devolucion: 'undo', ajuste: 'sliders' }[tipo] ?? 'receipt');
+export const iconoMovimiento = tipo => ({ factura: 'receipt', canje: 'ticket', sorteo: 'ticket', vencimiento: 'undo', devolucion: 'undo', ajuste: 'sliders', regalo: 'rewards' }[tipo] ?? 'receipt');
+
+/** 2 -> 'x2', 1.5 -> 'x1,5' */
+export const veces = n => 'x' + String(n).replace('.', ',');
+/** 'YYYY-MM-DD' -> 'DD/MM' */
+export const diaMes = d => { const [, m, dd] = String(d).split('-'); return `${dd}/${m}`; };
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
 export function estadoCodigo(c, ahora = Date.now()) {
   if (c.estado === 'usado') return { clase: 'used', texto: 'Usado en caja' };
   if (c.estado === 'vencido' || new Date(c.venceEn) < ahora) return { clase: 'exp', texto: 'Vencido, puntos devueltos' };
-  return { clase: '', texto: 'Vence en ' + Math.max(0, Math.ceil((new Date(c.venceEn) - ahora) / 6e4)) + ' min' };
+  const ms = new Date(c.venceEn) - ahora;
+  const texto = ms >= 864e5 ? plural(Math.floor(ms / 864e5), 'día', 'días') : ms >= 36e5 ? plural(Math.floor(ms / 36e5), 'hora', 'horas') : plural(Math.max(1, Math.ceil(ms / 6e4)), 'minuto', 'minutos');
+  return { clase: ms < 7 * 864e5 ? '' : 'ok', texto: 'Vence en ' + texto };
 }

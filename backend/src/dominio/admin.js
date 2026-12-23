@@ -47,7 +47,19 @@ export function validarPremio(datos = {}, { nuevo = false } = {}) {
     out.orden = entero(datos.orden);
     if (!Number.isInteger(out.orden)) throw invalido('orden', 'El orden tiene que ser un número entero.');
   }
+  if ('marca' in datos) out.marca = texto(datos.marca, 40) || null;
+  if ('imagen' in datos) out.imagen = urlImagen(datos.imagen, 'imagen');
   return out;
+}
+
+/** Direccion de una foto: https y hasta 500 caracteres. Vacio = sin foto (null). */
+export function urlImagen(v, campo = 'foto', { obligatoria = false } = {}) {
+  const t = String(v ?? '').trim();
+  if (!t) { if (obligatoria) throw invalido(campo, 'Pegá la dirección de la foto.'); return null; }
+  let u;
+  try { u = new URL(t); } catch { throw invalido(campo, 'La dirección de la foto no es válida.'); }
+  if (u.protocol !== 'https:' || t.length > 500) throw invalido(campo, 'La foto tiene que ser una dirección https:// (hasta 500 caracteres).');
+  return t;
 }
 
 /** Identificador de un premio nuevo a partir del nombre ("20% de descuento" -> "20-de-descuento"). */
@@ -88,7 +100,20 @@ export function validarCambioReglas(datos = {}) {
   positivo('pesosPorPunto', 'Los pesos por punto tienen que ser un número entero mayor que 0.');
   positivo('puntosPorNumeroSorteo', 'El costo del número de sorteo tiene que ser un entero mayor que 0.');
   positivo('facturasPorDia', 'Las facturas por día tienen que ser un entero mayor que 0.', 100);
-  positivo('minutosCodigo', 'La vigencia del código tiene que ser un entero de minutos mayor que 0.', 60 * 24 * 30);
+  positivo('diasCodigo', 'La vigencia del código tiene que ser un entero de días entre 1 y 365.', 365);
+  positivo('diasInactivo', 'Los días sin comprar tienen que ser un entero mayor que 0.', 3650);
+  positivo('diasBono', 'Los días del bono tienen que ser un entero entre 1 y 365.', 365);
+  for (const [k, m] of [['puntosBienvenida', 'de bienvenida'], ['puntosCumpleanos', 'de cumpleaños'], ['puntosEncuesta', 'de la encuesta']]) {
+    if (!(k in datos)) continue;
+    const v = entero(datos[k]);
+    if (!Number.isInteger(v) || v < 0 || v > 1_000_000) throw invalido(k, `Los puntos ${m} tienen que ser un entero (0 para no regalar).`);
+    out[k] = v;
+  }
+  if ('multiplicadorInactivo' in datos) {
+    const v = Number(String(datos.multiplicadorInactivo).replace(',', '.'));
+    if (!Number.isFinite(v) || v < 1 || v > 10 || Math.abs(Math.round(v * 100) - v * 100) > 1e-6) throw invalido('multiplicadorInactivo', 'El multiplicador va de 1 a 10 (ej. 2 o 1,5).');
+    out.multiplicadorInactivo = v;
+  }
   if ('diasParaEscanear' in datos) {
     const v = datos.diasParaEscanear;
     if (v === null || v === '') out.diasParaEscanear = null;

@@ -65,11 +65,19 @@ function NuevoAdmin({ api, alCerrar, alCrear }) {
 
 const NOMBRES_REGLAS = {
   pesosPorPunto: 'pesos por punto', facturasPorDia: 'facturas por día', fechaDesde: 'desde la fecha', diasParaEscanear: 'días para escanear',
-  puntosDeVenta: 'puntos de venta', puntosPorNumeroSorteo: 'puntos por número', minutosCodigo: 'minutos del código'
+  puntosDeVenta: 'puntos de venta', puntosPorNumeroSorteo: 'puntos por número', minutosCodigo: 'minutos del código', diasCodigo: 'días del código',
+  puntosBienvenida: 'puntos de bienvenida', puntosCumpleanos: 'puntos de cumpleaños', puntosEncuesta: 'puntos de la encuesta',
+  diasInactivo: 'días sin comprar', multiplicadorInactivo: 'multiplicador', diasBono: 'días del bono'
 };
 const ACCIONES = {
   ajuste_puntos: x => `${x.puntos > 0 ? 'Dio' : 'Quitó'} ${numero(Math.abs(x.puntos))} puntos: ${x.motivo}`,
   clave_temporal_cliente: () => 'Generó una contraseña temporal',
+  crear_campana: x => `Creó la campaña ${x.nombre} (x${String(x.multiplicador).replace('.', ',')}, del ${x.desde} al ${x.hasta})`,
+  editar_campana: x => `Editó la campaña ${x.nombre}${'activa' in x ? (x.activa ? ': activada' : ': pausada') : ''}`,
+  crear_vitrina: x => `Agregó a la vitrina: ${x.titulo}`,
+  editar_vitrina: x => `Editó en la vitrina: ${x.titulo}${'activo' in x ? (x.activo ? ' (visible)' : ' (oculto)') : ''}`,
+  crear_pregunta: x => `Agregó a la encuesta: ${x.texto}`,
+  editar_pregunta: x => `Editó la pregunta: ${x.texto}`,
   aplicar_codigo: x => `Marcó usado el código ${x.codigo} (${x.premio})`,
   crear_premio: x => `Creó el premio ${x.nombre} (${numero(x.puntos)} pts)`,
   editar_premio: x => `Editó el premio ${x.id}${'activo' in x ? (x.activo ? ': activado' : ': pausado') : ''}${'puntos' in x ? `, ${numero(x.puntos)} pts` : ''}`,

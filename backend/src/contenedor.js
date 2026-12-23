@@ -3,6 +3,7 @@
 
 import { crearCasosDeUso } from './aplicacion/casos-de-uso.js';
 import { crearCasosAdmin } from './aplicacion/admin.js';
+import { crearTareas } from './aplicacion/tareas.js';
 import { verificarPuerto } from './aplicacion/puertos.js';
 import { crearMemoria } from './infraestructura/memoria/memoria.js';
 import { crearSupabase, crearClienteSupabase } from './infraestructura/supabase/supabase.js';
@@ -44,6 +45,7 @@ export function armar(config, extras = {}) {
     clientes: datos.clientes, cuentas: datos.cuentas, consultas: datos.consultas, premios: datos.premios,
     reglas: datos.reglas, sorteos: datos.sorteos, admin: datos.admin, auditoria: datos.auditoria, gestion,
     notificaciones: datos.notificaciones, suscripciones: datos.suscripciones,
+    beneficios: datos.beneficios, campanas: datos.campanas, vitrina: datos.vitrina, encuesta: datos.encuesta, metricas: datos.metricas,
     push: extras.push ?? crearWebPush({ publica: config.vapidPublica, privada: config.vapidPrivada, contacto: config.vapidContacto, reloj }),
     credenciales,
     reloj, azar: extras.azar ?? azarSeguro
@@ -53,5 +55,5 @@ export function armar(config, extras = {}) {
   // Intentos de ingreso: en la base si hay Supabase (sirve con varias instancias), si no en memoria.
   const intentos = extras.intentos ?? (sb ? crearIntentosSupabase(sb) : crearLimitador());
 
-  return { casos: crearCasosDeUso(puertos), casosAdmin: crearCasosAdmin(puertos), identidad, identidadAdmin, datos, intentos };
+  return { casos: crearCasosDeUso(puertos), casosAdmin: crearCasosAdmin(puertos), tareas: crearTareas(puertos), identidad, identidadAdmin, datos, intentos };
 }

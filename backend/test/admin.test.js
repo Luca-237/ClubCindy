@@ -14,7 +14,7 @@ function armar() {
   let ahora = new Date(AHORA);
   const reloj = { ahora: () => new Date(ahora) };
   let n = 0; const azar = { siguiente: () => ((n++ * 0.6180339887) % 1) };
-  const mem = crearMemoria({ sorteos: [{ fecha: FIN_DE_MES, premio: 'Valija de cabina' }] });
+  const mem = crearMemoria({ reglas: { puntosBienvenida: 0 }, sorteos: [{ fecha: FIN_DE_MES, premio: 'Valija de cabina' }] });
   let ids = 0;
   const credenciales = { nuevoId: () => 'u' + (++ids), hashear: async c => 'h:' + c, verificar: async (c, h) => h === 'h:' + c };
   const puertos = { ...mem, gestion: crearGestionDemo([]), credenciales, reloj, azar };
@@ -162,7 +162,7 @@ test('admin: codigos de canje, listar y marcar usado', async () => {
   const lista = await p.adm.listarCodigos(a, { estado: 'usado' });
   assert.deepEqual(lista.map(x => [x.codigo, x.clienteNombre, x.clienteDni]), [[o1.codigo, 'Carla', '15550142']]);
   assert.equal((await p.adm.listarCodigos(a, { texto: o2.codigo.slice(0, 4) }))[0].codigo, o2.codigo);
-  p.avanzar(31 * 60_000);
+  p.avanzar(31 * 86_400_000);
   assert.equal((await p.adm.consultarCodigo(a, o2.codigo)).estado, 'vencido');
   await codigoDe(p.adm.aplicarCodigo(a, o2.codigo), 'CODIGO_VENCIDO');
   await codigoDe(p.adm.consultarCodigo(a, 'ZZZZZZ'), 'CODIGO_INEXISTENTE');

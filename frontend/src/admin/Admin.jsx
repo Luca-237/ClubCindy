@@ -9,14 +9,19 @@ import { Sorteos } from './Sorteos.jsx';
 import { Reglas } from './Reglas.jsx';
 import { Administradores, Historial } from './Equipo.jsx';
 import { Notificaciones } from './Notificaciones.jsx';
+import { Campanas, Vitrina, Encuesta, Metricas } from './Retencion.jsx';
 import './admin.css';
 
 const SECCIONES = [
+  ['metricas', 'Métricas', 'chart'],
   ['clientes', 'Clientes', 'users'],
   ['codigos', 'Códigos de canje', 'ticket'],
   ['premios', 'Premios', 'rewards'],
   ['sorteos', 'Sorteos', 'trophy'],
   ['notificaciones', 'Notificaciones', 'bell'],
+  ['campanas', 'Campañas', 'pct'],
+  ['vitrina', 'Vitrina', 'image'],
+  ['encuesta', 'Encuesta', 'star'],
   ['reglas', 'Reglas', 'sliders'],
   ['admins', 'Administradores', 'shield'],
   ['historial', 'Historial', 'clock']
@@ -73,6 +78,10 @@ export default function Admin({ base }) {
         {seccion === 'premios' && <Premios api={api} />}
         {seccion === 'sorteos' && <Sorteos api={api} costoNumero={reglas?.puntosPorNumeroSorteo} />}
         {seccion === 'notificaciones' && <Notificaciones api={api} />}
+        {seccion === 'metricas' && <Metricas api={api} />}
+        {seccion === 'campanas' && <Campanas api={api} />}
+        {seccion === 'vitrina' && <Vitrina api={api} />}
+        {seccion === 'encuesta' && <Encuesta api={api} puntos={reglas?.puntosEncuesta} />}
         {seccion === 'reglas' && <Reglas api={api} alCambiar={setReglas} />}
         {seccion === 'admins' && <Administradores api={api} yo={yo} />}
         {seccion === 'historial' && <Historial api={api} />}

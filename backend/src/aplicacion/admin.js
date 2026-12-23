@@ -10,12 +10,16 @@ import {
   validarSorteo, validarCambioReglas, generarClaveTemporal
 } from '../dominio/admin.js';
 import { validarNotificacion } from '../dominio/notificaciones.js';
+import { validarCampana, validarVitrina, validarPregunta } from '../dominio/retencion.js';
+import { crearAvisador } from './avisos.js';
 
 const noEncontrado = que => new ErrorDominio(CODIGOS.NO_ENCONTRADO, `No existe ${que}.`);
 const conflicto = mensaje => new ErrorDominio(CODIGOS.CONFLICTO, mensaje);
 const sinClave = ({ claveHash, ...a }) => a; // eslint-disable-line no-unused-vars
 
-export function crearCasosAdmin({ admin, sorteos, clientes, cuentas, consultas, reglas, notificaciones, suscripciones, push, credenciales, reloj, azar }) {
+export function crearCasosAdmin({ admin, sorteos, clientes, cuentas, consultas, reglas, notificaciones, suscripciones, push,
+  campanas, vitrina, encuesta, metricas, credenciales, reloj, azar }) {
+  const avisar = crearAvisador({ notificaciones, suscripciones, push, reloj });
   const azarFn = () => azar.siguiente();
   const leerReglas = async () => crearReglas(await reglas.obtener());
 
@@ -31,19 +35,6 @@ export function crearCasosAdmin({ admin, sorteos, clientes, cuentas, consultas, 
   }
   const anotar = (a, accion, detalle = {}, clienteId = null) =>
     admin.registrarAccion({ adminId: a.id, accion, clienteId, detalle, ahora: reloj.ahora() });
-
-  /** Manda a los celulares de a tandas; borra las suscripciones que ya no existen. */
-  async function repartir(lista, datos) {
-    let enviados = 0, fallidos = 0;
-    const vencidas = [];
-    for (let i = 0; i < lista.length; i += 25) {
-      const tanda = lista.slice(i, i + 25);
-      const r = await Promise.all(tanda.map(s => push.enviar(s, datos)));
-      r.forEach((x, j) => { if (x.ok) enviados++; else { fallidos++; if (x.vencida) vencidas.push(tanda[j].endpoint); } });
-    }
-    if (vencidas.length) await suscripciones.borrarVencidas(vencidas).catch(() => {});
-    return { enviados, fallidos };
-  }
 
   return {
     // ---- Sesion ----
@@ -154,7 +145,7 @@ export function crearCasosAdmin({ admin, sorteos, clientes, cuentas, consultas, 
       const existentes = (await admin.listarPremios()).map(x => x.id);
       const premio = await admin.crearPremio({
         id: idDePremio(p.nombre, existentes), nombre: p.nombre, descripcion: p.descripcion ?? '', puntos: p.puntos,
-        activo: p.activo ?? true, orden: p.orden ?? existentes.length + 1
+        activo: p.activo ?? true, orden: p.orden ?? existentes.length + 1, marca: p.marca ?? null, imagen: p.imagen ?? null
       });
       await anotar(a, 'crear_premio', { id: premio.id, nombre: premio.nombre, puntos: premio.puntos });
       return premio;
@@ -219,6 +210,11 @@ export function crearCasosAdmin({ admin, sorteos, clientes, cuentas, consultas, 
       const r = await sorteos.sortear({ id: s.id, azar: azarFn(), adminId: a.id, ahora: reloj.ahora() });
       if (!r) throw conflicto('Ese sorteo ya se hizo.');
       await anotar(a, 'sortear', { id: s.id, premio: s.premio, numero: r.numeroGanador, ganador: r.ganadorNombre }, r.ganadorId);
+      // Resultado: a todos el numero (sin el nombre) y al ganador, su aviso. Si falla el aviso, el sorteo igual queda hecho.
+      if (r.numeroGanador) {
+        await avisar({ tipo: 'sorteos', titulo: `Sorteo: salió el N° ${r.numeroGanador}`, cuerpo: `Ya tenemos ganador de ${s.premio}. Si es tu número, entrá a la app para ver tu premio.` }).catch(() => {});
+        if (r.ganadorId) await avisar({ clienteId: r.ganadorId, titulo: '¡Ganaste el sorteo!', cuerpo: `Tu número ${r.numeroGanador} ganó ${s.premio}. Entrá a la app para ver cómo retirarlo.` }).catch(() => {});
+      }
       return r;
     },
 
@@ -288,12 +284,96 @@ export function crearCasosAdmin({ admin, sorteos, clientes, cuentas, consultas, 
       const a = await adminActivo(adminId);
       const n = validarNotificacion(datos);
       const c = n.clienteId ? await clienteDe(n.clienteId) : null;
-      const guardada = await notificaciones.crear({ ...n, adminId: a.id, ahora: reloj.ahora() });
-      const lista = await suscripciones.paraEnvio({ clienteId: n.clienteId, tipo: n.tipo });
-      const r = await repartir(lista, { id: guardada.id, titulo: n.titulo, cuerpo: n.cuerpo, tipo: n.tipo });
-      await notificaciones.registrarEnvio(guardada.id, r);
-      await anotar(a, 'notificacion', { id: guardada.id, titulo: n.titulo, tipo: n.tipo, para: c ? 'cliente' : 'todos', ...r }, c?.id ?? null);
-      return { notificacion: { ...guardada, ...r }, ...r };
+      const { guardada, ...r } = await avisar({ ...n, adminId: a.id });
+      const envio = { enviados: r.enviados, fallidos: r.fallidos };
+      await anotar(a, 'notificacion', { id: r.id, titulo: n.titulo, tipo: n.tipo, para: c ? 'cliente' : 'todos', ...envio }, c?.id ?? null);
+      return { notificacion: { ...guardada, ...envio }, ...envio };
+    },
+
+    // ---- Campañas de puntos ----
+
+    async listarCampanas(adminId) { await adminActivo(adminId); return campanas.listar(); },
+    async crearCampana(adminId, datos) {
+      const a = await adminActivo(adminId);
+      const c = await campanas.crear({ ...validarCampana(datos, { nuevo: true }), activa: true });
+      await anotar(a, 'crear_campana', { id: c.id, nombre: c.nombre, desde: c.desde, hasta: c.hasta, multiplicador: c.multiplicador });
+      return c;
+    },
+    async actualizarCampana(adminId, id, datos) {
+      const a = await adminActivo(adminId);
+      const cambios = validarCampana(datos);
+      const actual = (await campanas.listar()).find(x => x.id === Number(id));
+      if (!actual) throw noEncontrado('esa campaña');
+      const junto = { ...actual, ...cambios };
+      if (junto.hasta < junto.desde) validarCampana({ desde: junto.desde, hasta: junto.hasta, nombre: junto.nombre, multiplicador: junto.multiplicador }, { nuevo: true });
+      const c = await campanas.actualizar(actual.id, cambios);
+      await anotar(a, 'editar_campana', { id: c.id, nombre: c.nombre, ...cambios });
+      return c;
+    },
+
+    // ---- Vitrina ----
+
+    async listarVitrina(adminId) { await adminActivo(adminId); return vitrina.listarTodo(); },
+    async crearVitrina(adminId, datos) {
+      const a = await adminActivo(adminId);
+      const d = validarVitrina(datos, { nuevo: true });
+      const v = await vitrina.crear({ ...d, orden: d.orden ?? (await vitrina.listarTodo()).length + 1 });
+      await anotar(a, 'crear_vitrina', { id: v.id, titulo: v.titulo });
+      return v;
+    },
+    async actualizarVitrina(adminId, id, datos) {
+      const a = await adminActivo(adminId);
+      const cambios = validarVitrina(datos);
+      const v = await vitrina.actualizar(Number(id), cambios);
+      if (!v) throw noEncontrado('ese producto');
+      await anotar(a, 'editar_vitrina', { id: v.id, titulo: v.titulo, ...('activo' in cambios ? { activo: cambios.activo } : {}) });
+      return v;
+    },
+
+    // ---- Encuesta ----
+
+    async listarPreguntas(adminId) { await adminActivo(adminId); return encuesta.todasLasPreguntas(); },
+    async crearPregunta(adminId, datos) {
+      const a = await adminActivo(adminId);
+      const d = validarPregunta(datos, { nuevo: true });
+      const p = await encuesta.crearPregunta({ ...d, opciones: d.opciones ?? [], orden: d.orden ?? (await encuesta.todasLasPreguntas()).length + 1 });
+      await anotar(a, 'crear_pregunta', { id: p.id, texto: p.texto });
+      return p;
+    },
+    async actualizarPregunta(adminId, id, datos) {
+      const a = await adminActivo(adminId);
+      const actual = (await encuesta.todasLasPreguntas()).find(x => x.id === Number(id));
+      if (!actual) throw noEncontrado('esa pregunta');
+      const cambios = validarPregunta({ ...datos, tipo: datos.tipo ?? actual.tipo, opciones: datos.opciones ?? actual.opciones });
+      const p = await encuesta.actualizarPregunta(actual.id, cambios);
+      await anotar(a, 'editar_pregunta', { id: p.id, texto: p.texto });
+      return p;
+    },
+    /** Respuestas recientes y, por pregunta, el promedio (estrellas) o cuantas veces se eligio cada opcion. */
+    async resultadosEncuesta(adminId) {
+      await adminActivo(adminId);
+      const [preguntas, respuestas] = await Promise.all([encuesta.todasLasPreguntas(), encuesta.respuestas(500)]);
+      const resumen = preguntas.map(p => {
+        const valores = respuestas.flatMap(r => r.respuestas.filter(x => x.pregunta === p.id).map(x => x.valor)).filter(v => v !== '' && v != null);
+        if (p.tipo === 'estrellas') return { pregunta: p.id, texto: p.texto, tipo: p.tipo, respuestas: valores.length, promedio: valores.length ? valores.reduce((s, v) => s + v, 0) / valores.length : null };
+        if (p.tipo === 'opciones') return { pregunta: p.id, texto: p.texto, tipo: p.tipo, respuestas: valores.length, conteo: Object.fromEntries([...new Set([...p.opciones, ...valores])].map(o => [o, valores.filter(v => v === o).length])) };
+        return { pregunta: p.id, texto: p.texto, tipo: p.tipo, respuestas: valores.length };
+      });
+      return { total: respuestas.length, resumen, respuestas: respuestas.slice(0, 100) };
+    },
+
+    // ---- Metricas ----
+
+    async metricas(adminId, dias = 30) {
+      await adminActivo(adminId);
+      const d = [7, 30, 90, 365].includes(Number(dias)) ? Number(dias) : 30;
+      const ahora = reloj.ahora(), r = await leerReglas();
+      const desde = new Date(ahora.getTime() - d * 86_400_000);
+      const [panel, ranking] = await Promise.all([
+        metricas.panel({ desde, inactivoAntes: new Date(ahora.getTime() - r.diasInactivo * 86_400_000) }),
+        metricas.ranking({ desde, limite: 20 })
+      ]);
+      return { dias: d, diasInactivo: r.diasInactivo, ...panel, ranking };
     }
   };
 }

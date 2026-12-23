@@ -5,6 +5,8 @@
 import { randomUUID } from 'node:crypto';
 import { REGLAS_POR_DEFECTO } from '../../dominio/reglas.js';
 import { proximoSorteo } from '../../dominio/canje.js';
+import { cumpleHoy } from '../../dominio/retencion.js';
+import { diaArgentina } from '../../dominio/fechas.js';
 import { FacturaYaUsada, LimiteDiario, SaldoInsuficiente, NumeroOcupado } from '../../aplicacion/puertos.js';
 
 const PREMIOS_INICIALES = [
@@ -14,6 +16,17 @@ const PREMIOS_INICIALES = [
 ];
 
 const copia = o => (o == null ? o : structuredClone(o));
+
+const FOTO = 'https://acdn-us.mitiendanube.com/stores/008/128/903/products/';
+const VITRINA_INICIAL = [
+  { id: 1, titulo: 'Mini cartera Trendy', foto: FOTO + '1226-4a4b5ea60e4bce127117908699597271-480-0.webp', marca: null, nuevo: false, activo: true, orden: 1 },
+  { id: 2, titulo: 'Mochila Clio Bagcherry', foto: FOTO + '44721-bd7ffdcbd25d50abc417914902397900-480-0.webp', marca: 'Bagcherry', nuevo: true, activo: true, orden: 2 }
+];
+const PREGUNTAS_INICIALES = [
+  { id: 1, texto: '¿Cómo fue tu experiencia en el local?', tipo: 'estrellas', opciones: [], orden: 1, activa: true },
+  { id: 2, texto: '¿Cómo conociste el Club Cindy?', tipo: 'opciones', opciones: ['En el local', 'Instagram', 'Un amigo o familiar', 'Otro'], orden: 2, activa: true },
+  { id: 3, texto: '¿Qué te gustaría encontrar en el club?', tipo: 'texto', opciones: [], orden: 3, activa: true }
+];
 
 // Un sorteo de ejemplo a fin de mes, para desarrollo y pruebas.
 const sorteosIniciales = () => [{ fecha: proximoSorteo(new Date()), premio: 'Valija de cabina (ejemplo)', descripcion: '' }];
@@ -34,7 +47,12 @@ export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES, sorteos
     admins: new Map(),          // id -> { id, usuario, nombre, claveHash, activo, claveTemporal, creadoEn, ultimoIngreso }
     acciones: [],               // { id, adminId, accion, clienteId, detalle, creadoEn }
     notificaciones: [],         // { id, titulo, cuerpo, tipo, clienteId, adminId, enviados, fallidos, creadoEn }
-    suscripciones: new Map()    // endpoint -> { endpoint, clienteId, p256dh, auth, creadoEn }
+    suscripciones: new Map(),   // endpoint -> { endpoint, clienteId, p256dh, auth, creadoEn }
+    regalos: new Set(),         // 'clienteId|tipo|anio'
+    campanas: [],               // { id, nombre, desde, hasta, multiplicador, activa }
+    vitrina: VITRINA_INICIAL.map(v => ({ ...v })),
+    preguntas: PREGUNTAS_INICIALES.map(p => ({ ...p, opciones: [...p.opciones] })),
+    respuestas: new Map()       // clienteId -> { respuestas, creadoEn }
   };
   let sec = 0;
   const mover = (clienteId, tipo, detalle, puntos, ahora) => {
@@ -50,7 +68,8 @@ export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES, sorteos
     async porCelular(celular) { return copia([...db.clientes.values()].find(c => c.celular === celular) ?? null); },
     async crear(d) {
       const c = { id: randomUUID(), authId: d.authId, nombre: d.nombre, apellido: null, celular: d.celular, email: null,
-        dni: d.dni, nacimiento: null, avisos: { ...d.avisos }, saldo: 0, aceptaTerminosEn: d.aceptaTerminosEn, notifVistasEn: null };
+        dni: d.dni, nacimiento: null, avisos: { ...d.avisos }, saldo: 0, aceptaTerminosEn: d.aceptaTerminosEn, notifVistasEn: null,
+        nacimientoCargadoEn: null, bono: null, bonoOfrecidoEn: null, encuestaEstado: null };
       db.clientes.set(c.id, c);
       if (d.claveHash) db.claves.set(c.id, d.claveHash);
       return copia(c);
@@ -65,6 +84,8 @@ export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES, sorteos
       db.numeros = db.numeros.filter(n => n.clienteId !== id);
       for (const [k, o] of db.codigos) if (o.clienteId === id) db.codigos.delete(k);
       for (const [k, x] of db.suscripciones) if (x.clienteId === id) db.suscripciones.delete(k);
+      for (const k of db.regalos) if (k.startsWith(id + '|')) db.regalos.delete(k);
+      db.respuestas.delete(id);
       db.notificaciones = db.notificaciones.filter(n => n.clienteId !== id);
       // las facturas usadas se conservan (sin cliente) para que no se puedan volver a usar
       for (const f of db.facturas.values()) if (f.clienteId === id) f.clienteId = null;
@@ -72,11 +93,11 @@ export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES, sorteos
   };
 
   const cuentas = {
-    async acreditarFactura({ clienteId, clave, puntos, detalle, ahora, desdeDia, maximoDiario }) {
+    async acreditarFactura({ clienteId, clave, comprobante, puntos, detalle, ahora, desdeDia, maximoDiario }) {
       if (db.facturas.has(clave)) throw new FacturaYaUsada();
       const hoy = [...db.facturas.values()].filter(f => f.clienteId === clienteId && f.usadaEn >= desdeDia).length;
       if (hoy >= maximoDiario) throw new LimiteDiario();
-      db.facturas.set(clave, { clienteId, puntos, usadaEn: new Date(ahora), revertidaEn: null });
+      db.facturas.set(clave, { clienteId, puntos, importe: comprobante?.importe ?? 0, usadaEn: new Date(ahora), revertidaEn: null });
       mover(clienteId, 'factura', detalle, puntos, ahora);
       return cliente(clienteId).saldo;
     },
@@ -175,6 +196,14 @@ export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES, sorteos
       }
       return { devueltos };
     },
+    async ganadoSinVer(clienteId) {
+      const s = db.sorteos.filter(x => x.estado === 'sorteado' && x.ganadorId === clienteId && !x.ganadorVistoEn).sort((a, b) => b.sorteadoEn - a.sorteadoEn)[0];
+      return conVendidos(s ?? null);
+    },
+    async marcarVisto(id, clienteId, ahora) {
+      const s = db.sorteos.find(x => x.id === Number(id) && x.ganadorId === clienteId);
+      if (s && !s.ganadorVistoEn) s.ganadorVistoEn = new Date(ahora);
+    },
     async sortear({ id, azar, adminId, ahora }) {
       const s = db.sorteos.find(x => x.id === Number(id));
       if (!s || s.estado !== 'programado') return null;
@@ -264,8 +293,123 @@ export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES, sorteos
     }
   };
 
+  const mover2 = mover;
+  const beneficios = {
+    async regalar({ clienteId, tipo, anio, puntos, detalle, ahora }) {
+      const k = `${clienteId}|${tipo}|${anio}`;
+      if (db.regalos.has(k) || !cliente(clienteId)) return null;
+      db.regalos.add(k);
+      mover2(clienteId, 'regalo', detalle, puntos, ahora);
+      return cliente(clienteId).saldo;
+    },
+    async cumpleaneros({ anio, mes, dia, cargadoAntes }) {
+      const hoy = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+      return copia([...db.clientes.values()].filter(c => c.nacimiento && c.nacimientoCargadoEn && c.nacimientoCargadoEn <= cargadoAntes
+        && cumpleHoy(c.nacimiento, hoy) && !db.regalos.has(`${c.id}|cumpleanos|${anio}`)));
+    },
+    async inactivos({ antes, limite }) {
+      const ultima = new Map();
+      for (const f of db.facturas.values()) if (f.clienteId && !f.revertidaEn && (!ultima.has(f.clienteId) || f.usadaEn > ultima.get(f.clienteId))) ultima.set(f.clienteId, f.usadaEn);
+      return copia([...ultima].filter(([id, u]) => u < antes && cliente(id) && (!cliente(id).bonoOfrecidoEn || cliente(id).bonoOfrecidoEn < u))
+        .sort((a, b) => a[1] - b[1]).slice(0, limite).map(([id]) => cliente(id)));
+    },
+    async codigosPorVencer({ hasta, ahora }) {
+      return [...db.codigos.values()].filter(o => o.estado === 'pendiente' && !o.recordadoEn && o.venceEn > ahora && o.venceEn <= hasta)
+        .map(o => ({ codigo: o.codigo, clienteId: o.clienteId, premioNombre: o.premioNombre, venceEn: new Date(o.venceEn) }));
+    },
+    async marcarRecordados(codigos, ahora) { for (const c of codigos) { const o = db.codigos.get(c); if (o) o.recordadoEn = new Date(ahora); } }
+  };
+
+  const campanas = {
+    async listar() { return copia([...db.campanas].sort((a, b) => b.desde.localeCompare(a.desde) || b.id - a.id)); },
+    async activas(dia) { return copia(db.campanas.filter(c => c.activa && c.desde <= dia && dia <= c.hasta)); },
+    async crear(d) { const c = { id: db.campanas.length + 1, activa: true, ...copia(d) }; db.campanas.push(c); return copia(c); },
+    async actualizar(id, cambios) {
+      const c = db.campanas.find(x => x.id === Number(id));
+      if (!c) return null;
+      Object.assign(c, copia(cambios));
+      return copia(c);
+    }
+  };
+
+  const vitrina = {
+    async listar() { return copia(db.vitrina.filter(v => v.activo).sort((a, b) => a.orden - b.orden || a.id - b.id)); },
+    async listarTodo() { return copia([...db.vitrina].sort((a, b) => a.orden - b.orden || a.id - b.id)); },
+    async crear(d) { const v = { id: Math.max(0, ...db.vitrina.map(x => x.id)) + 1, marca: null, nuevo: false, activo: true, orden: 0, ...copia(d) }; db.vitrina.push(v); return copia(v); },
+    async actualizar(id, cambios) {
+      const v = db.vitrina.find(x => x.id === Number(id));
+      if (!v) return null;
+      Object.assign(v, copia(cambios));
+      return copia(v);
+    }
+  };
+
+  const encuesta = {
+    async preguntas() { return copia(db.preguntas.filter(p => p.activa).sort((a, b) => a.orden - b.orden || a.id - b.id)); },
+    async todasLasPreguntas() { return copia([...db.preguntas].sort((a, b) => a.orden - b.orden || a.id - b.id)); },
+    async crearPregunta(d) { const p = { id: Math.max(0, ...db.preguntas.map(x => x.id)) + 1, opciones: [], orden: 0, activa: true, ...copia(d) }; db.preguntas.push(p); return copia(p); },
+    async actualizarPregunta(id, cambios) {
+      const p = db.preguntas.find(x => x.id === Number(id));
+      if (!p) return null;
+      Object.assign(p, copia(cambios));
+      return copia(p);
+    },
+    async responder({ clienteId, respuestas, puntos, anio, ahora }) {
+      if (db.respuestas.has(clienteId) || !cliente(clienteId)) return null;
+      db.respuestas.set(clienteId, { respuestas: copia(respuestas), creadoEn: new Date(ahora) });
+      cliente(clienteId).encuestaEstado = 'respondida';
+      if (puntos > 0) await beneficios.regalar({ clienteId, tipo: 'encuesta', anio, puntos, detalle: 'Regalo por responder la encuesta', ahora });
+      return cliente(clienteId).saldo;
+    },
+    async respuestas(limite) {
+      return [...db.respuestas].sort((a, b) => b[1].creadoEn - a[1].creadoEn).slice(0, limite)
+        .map(([clienteId, r]) => ({ clienteId, clienteNombre: cliente(clienteId)?.nombre ?? null, respuestas: copia(r.respuestas), creadoEn: new Date(r.creadoEn) }));
+    }
+  };
+
+  const metricas = {
+    async panel({ desde, inactivoAntes }) {
+      const fs = [...db.facturas.values()];
+      const vigentes = fs.filter(f => f.usadaEn >= desde && !f.revertidaEn);
+      const ultima = new Map();
+      for (const f of fs) if (f.clienteId && (!ultima.has(f.clienteId) || f.usadaEn > ultima.get(f.clienteId))) ultima.set(f.clienteId, f.usadaEn);
+      const movs = db.movimientos.filter(m => m.creadoEn >= desde);
+      const cods = [...db.codigos.values()].filter(o => o.creadoEn >= desde);
+      const porDia = new Map();
+      for (const f of vigentes) { const d = diaArgentina(f.usadaEn); porDia.set(d, (porDia.get(d) ?? 0) + 1); }
+      return {
+        clientes: db.clientes.size,
+        nuevos: [...db.clientes.values()].filter(c => c.aceptaTerminosEn >= desde).length,
+        activos: new Set(vigentes.filter(f => f.clienteId).map(f => f.clienteId)).size,
+        inactivos: [...ultima.values()].filter(u => u < inactivoAntes).length,
+        sinCompras: [...db.clientes.keys()].filter(id => !ultima.has(id)).length,
+        facturas: vigentes.length,
+        importe: vigentes.reduce((s, f) => s + (f.importe ?? 0), 0),
+        puntosDados: movs.filter(m => m.puntos > 0 && ['factura', 'regalo', 'ajuste'].includes(m.tipo)).reduce((s, m) => s + m.puntos, 0),
+        puntosUsados: -movs.filter(m => m.puntos < 0 && ['canje', 'sorteo'].includes(m.tipo)).reduce((s, m) => s + m.puntos, 0),
+        canjes: cods.length,
+        canjesUsados: cods.filter(o => o.estado === 'usado').length,
+        conAvisos: new Set([...db.suscripciones.values()].map(x => x.clienteId)).size,
+        encuestas: [...db.respuestas.values()].filter(r => r.creadoEn >= desde).length,
+        porDia: [...porDia].sort().map(([dia, facturas]) => ({ dia, facturas }))
+      };
+    },
+    async ranking({ desde, limite }) {
+      const m = new Map();
+      for (const f of db.facturas.values()) {
+        if (!f.clienteId || f.revertidaEn || f.usadaEn < desde || !cliente(f.clienteId)) continue;
+        const r = m.get(f.clienteId) ?? { dias: new Set(), facturas: 0, importe: 0, ultima: f.usadaEn };
+        r.dias.add(diaArgentina(f.usadaEn)); r.facturas++; r.importe += f.importe ?? 0; if (f.usadaEn > r.ultima) r.ultima = f.usadaEn;
+        m.set(f.clienteId, r);
+      }
+      return [...m].map(([id, r]) => { const c = cliente(id); return { id, nombre: c.nombre, apellido: c.apellido, dni: c.dni, saldo: c.saldo, visitas: r.dias.size, facturas: r.facturas, importe: r.importe, ultima: new Date(r.ultima) }; })
+        .sort((a, b) => b.visitas - a.visitas || b.facturas - a.facturas || b.importe - a.importe).slice(0, limite);
+    }
+  };
+
   return {
     clientes, cuentas, consultas, sorteos: sorteosApi, admin: adminApi, notificaciones, suscripciones,
+    beneficios, campanas, vitrina, encuesta, metricas,
     premios: {
       async listar() { return copia(db.premios.filter(p => p.activo).sort((a, b) => a.orden - b.orden)); },
       async porId(id) { return copia(db.premios.find(p => p.id === id) ?? null); }

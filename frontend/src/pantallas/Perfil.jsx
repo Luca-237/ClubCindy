@@ -9,7 +9,7 @@ const AVISOS = [
   ['promociones', 'Novedades y promociones', 'Lanzamientos y puntos dobles.']
 ];
 
-export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abrirHoja, tema, alCerrarSesion, avisosCelular, escritorio = false }) {
+export function Perfil({ abierto, cliente, saldo, club, reglas, encuesta, alCambiar, alCerrar, abrirHoja, tema, alCerrarSesion, avisosCelular, escritorio = false }) {
   const [f, setF] = useState({});
   const [msg, setMsg] = useState({ tipo: 'err', texto: '' });
   const [guardando, setGuardando] = useState(false);
@@ -76,8 +76,12 @@ export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abr
         <label htmlFor="pf-dni">DNI</label>
         <input id="pf-dni" value={cliente.dni ?? ''} readOnly aria-readonly="true" className="fijo" />
         <small className="note">Es con lo que ingresás al club, por eso no se puede cambiar.</small>
-        {campo('nacimiento', 'Fecha de nacimiento (opcional)', { type: 'date' })}
-        <small className="note">Para mandarte un regalo en tu cumpleaños.</small>
+        {cliente.nacimiento
+          ? <><label htmlFor="pf-nac">Fecha de nacimiento</label>
+              <input id="pf-nac" value={cliente.nacimiento.split('-').reverse().join('/')} readOnly aria-readonly="true" className="fijo" />
+              <small className="note">Ya está cargada. Si hay un error, pedí que la corrijan en el local.</small></>
+          : <>{campo('nacimiento', 'Fecha de nacimiento (opcional)', { type: 'date' })}
+              <small className="note">{reglas?.puntosCumpleanos > 0 ? `Te regalamos ${reglas.puntosCumpleanos} puntos el día de tu cumpleaños. Cargala con al menos un mes de anticipación; después no se puede cambiar.` : 'Se carga una sola vez.'}</small></>}
         <div className={msg.tipo} role="status">{msg.texto}</div>
         <button className="b1" type="submit" disabled={guardando}>{guardando ? 'Guardando...' : 'Guardar cambios'}</button>
       </form>
@@ -110,6 +114,7 @@ export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abr
 
       <div className="secp">Cuenta</div>
       <div className="c">
+        {encuesta && fila('star', 'Encuesta', reglas?.puntosEncuesta > 0 ? `Respondé y sumá ${reglas.puntosEncuesta} puntos` : 'Contanos cómo te fue', encuesta)}
         {fila('help', 'Ayuda', 'Preguntas frecuentes y contacto', () => abrirHoja('como'))}
         {fila('file', 'Términos y privacidad', 'Reglas del programa y Ley 25.326', () => abrirHoja('terminos'))}
         {fila('out', 'Cerrar sesión', '', alCerrarSesion)}

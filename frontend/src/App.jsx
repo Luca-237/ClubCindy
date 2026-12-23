@@ -10,6 +10,7 @@ import { Escaner } from './pantallas/Escaner.jsx';
 import { Perfil } from './pantallas/Perfil.jsx';
 import { BandejaAvisos, useAvisosCelular } from './componentes/Avisos.jsx';
 import { sincronizarAvisos, olvidarAvisos } from './adaptadores/avisos-push.js';
+import { Encuesta, PremioGanado } from './componentes/Encuesta.jsx';
 import { condicionFactura, estadoCodigo, fechaHora, pesos } from './nucleo/formato.js';
 
 const PAGINAS = ['inicio', 'premios'];
@@ -38,6 +39,8 @@ export function App({ club, identidad, modoDev }) {
   const [ocupado, setOcupado] = useState(false);
   const avisos = useAvisosCelular(club);
   const [bandeja, setBandeja] = useState(false);
+  const [encuesta, setEncuesta] = useState(false);
+  const [premioCerrado, setPremioCerrado] = useState(null); // id del sorteo ganado que ya se cerro en esta visita
 
   const cargar = useCallback(async () => {
     try {
@@ -64,6 +67,18 @@ export function App({ club, identidad, modoDev }) {
     return () => sw?.removeEventListener('message', alMensaje);
   }, [listo, cargar]);
   const alLeerAvisos = useCallback(() => setR(x => (x ? { ...x, notificacionesSinLeer: 0 } : x)), []);
+
+  // Premio de sorteo ganado: salta apenas entra y, al cerrarlo, queda visto.
+  const ganado = listo && r?.premioGanado && r.premioGanado.id !== premioCerrado ? r.premioGanado : null;
+  const cerrarPremio = () => {
+    const id = ganado?.id; if (!id) return;
+    setPremioCerrado(id);
+    club.premioVisto(id).catch(() => {});
+  };
+  // Encuesta: despues de la primera compra, una sola vez (si no hay un premio para mostrar antes).
+  const pideEncuesta = listo && r?.encuestaPendiente && !ganado && !camara;
+  useEffect(() => { if (pideEncuesta) { const t = setTimeout(() => setEncuesta(true), 900); return () => clearTimeout(t); } }, [pideEncuesta]);
+  const cerrarEncuesta = () => { setEncuesta(false); setR(x => (x ? { ...x, encuestaPendiente: false } : x)); cargar(); };
 
   const cerrarHoja = () => setHoja(null);
   // En computadora la configuracion se cierra con Escape (si no hay una ventana abierta encima).
@@ -129,10 +144,10 @@ export function App({ club, identidad, modoDev }) {
         ref={carril}
         alCambiar={alCambiarPagina}
         paginas={[
-          <Inicio key="i" r={r} ir={ir} abrirHoja={abrirHoja} abrirPerfil={() => setPerfil(true)} abrirAvisos={() => setBandeja(true)} avisos={avisos} tema={tema} escritorio={escritorio} />,
+          <Inicio key="i" r={r} club={club} ir={ir} abrirHoja={abrirHoja} abrirPerfil={() => setPerfil(true)} abrirAvisos={() => setBandeja(true)} avisos={avisos} tema={tema} escritorio={escritorio} />,
           codigoAbierto
             ? <CodigoCanje key="c" codigo={codigoAbierto} alVolver={() => setCodigoAbierto(null)} />
-            : <Premios key="p" saldo={saldo} premios={premios} alElegir={p => abrirHoja('confirmar', p)} />
+            : <Premios key="p" saldo={saldo} premios={premios} sorteo={premioSorteo} alElegir={p => abrirHoja('confirmar', p)} alSorteo={() => abrirHoja('sorteo')} />
         ]}
         barra={<Navegacion actual={camara ? 'escaner' : pagina} alTocar={ir} />}
       />
@@ -141,7 +156,8 @@ export function App({ club, identidad, modoDev }) {
         alCerrar={() => setCamara(false)} alOtra={() => setResultado(null)} alInicio={() => { setCamara(false); ir('inicio'); }} />
 
       {escritorio && <div className={'prof-bk' + (perfil ? ' on' : '')} onClick={() => setPerfil(false)} aria-hidden="true" />}
-      <Perfil abierto={perfil} cliente={r.cliente} saldo={saldo} club={club} tema={tema} escritorio={escritorio} avisosCelular={avisos}
+      <Perfil abierto={perfil} cliente={r.cliente} saldo={saldo} club={club} reglas={r.reglas}
+        encuesta={r.encuestaDisponible ? () => setEncuesta(true) : null} tema={tema} escritorio={escritorio} avisosCelular={avisos}
         alCambiar={c => setR(x => ({ ...x, cliente: c }))} alCerrar={() => setPerfil(false)} abrirHoja={abrirHoja} alCerrarSesion={cerrarSesion} />
 
       <Hoja abierta={hoja?.tipo === 'confirmar'} titulo={hoja?.dato ? 'Canjear ' + hoja.dato.nombre : ''} subtitulo={hoja?.dato ? `Usás ${hoja.dato.puntos} de tus ${saldo} puntos.` : ''} alCerrar={cerrarHoja}>
@@ -149,9 +165,9 @@ export function App({ club, identidad, modoDev }) {
           <div className="kv" style={{ margin: '8px 0 0' }}>
             <div><span>Premio</span><b>{hoja.dato.nombre}</b></div>
             <div><span>Condición</span><b>{hoja.dato.descripcion}</b></div>
-            <div><span>El código vence</span><b>a los {r.reglas.minutosCodigo} min</b></div>
+            <div><span>El código vale</span><b>{r.reglas.diasCodigo} {r.reglas.diasCodigo === 1 ? 'día' : 'días'}</b></div>
           </div>
-          <p className="note">Si no lo usás a tiempo, te devolvemos los puntos.</p>
+          <p className="note">Te avisamos una semana antes de que venza. Si no lo usás a tiempo, te devolvemos los puntos.</p>
           <div className="foot"><button className="b1" type="button" disabled={ocupado} onClick={() => canjear(hoja.dato)}>Confirmar canje</button><button className="b2" type="button" onClick={cerrarHoja}>Cancelar</button></div>
         </>}
       </Hoja>
@@ -186,6 +202,9 @@ export function App({ club, identidad, modoDev }) {
       </Hoja>
 
       <Hoja abierta={hoja?.tipo === 'actividad'} titulo="Actividad" alCerrar={cerrarHoja}><FilasMovimientos movimientos={r.movimientos} /></Hoja>
+
+      <PremioGanado premio={ganado} alCerrar={cerrarPremio} />
+      <Encuesta abierta={encuesta} club={club} alCerrar={cerrarEncuesta} alResponder={res => setR(x => ({ ...x, saldo: res.saldo, encuestaPendiente: false, encuestaDisponible: false }))} />
 
       <BandejaAvisos abierta={bandeja} club={club} avisos={avisos} alCerrar={() => setBandeja(false)} alLeer={alLeerAvisos} />
 

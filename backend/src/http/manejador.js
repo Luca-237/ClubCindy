@@ -49,7 +49,7 @@ async function leerJson(req) {
  * @param {{error:Function}} [p.registro]
  * @returns {(req: Request, info?: {ip?: string}) => Promise<Response>}
  */
-export function crearManejador({ casos, casosAdmin, identidad, identidadAdmin, config, intentos, registro = console }) {
+export function crearManejador({ casos, casosAdmin, tareas, identidad, identidadAdmin, config, intentos, registro = console }) {
   const json = (estado, datos) => new Response(datos === undefined ? null : JSON.stringify(datos), {
     status: estado, headers: datos === undefined ? {} : { 'Content-Type': 'application/json; charset=utf-8' }
   });
@@ -110,6 +110,11 @@ export function crearManejador({ casos, casosAdmin, identidad, identidadAdmin, c
     ['GET', '/push/clave', () => json(200, casos.clavePush())],
     ['POST', '/yo/push', async ({ req, cuerpo }) => json(200, await casos.suscribirPush(await cliente(req), cuerpo))],
     ['POST', '/yo/push/baja', async ({ req, cuerpo }) => json(200, await casos.desuscribirPush(await cliente(req), cuerpo))],
+    ['POST', /^\/yo\/sorteos\/(\d+)\/visto$/, async ({ req, p }) => json(200, await casos.verPremioGanado(await cliente(req), Number(p[0])))],
+    ['GET', '/vitrina', async () => json(200, await casos.listarVitrina())],
+    ['GET', '/yo/encuesta', async ({ req }) => json(200, await casos.preguntasEncuesta(await cliente(req)))],
+    ['POST', '/yo/encuesta', async ({ req, cuerpo }) => json(200, await casos.responderEncuesta(await cliente(req), cuerpo))],
+    ['POST', '/yo/encuesta/descartar', async ({ req }) => json(200, await casos.descartarEncuesta(await cliente(req)))],
 
     // ---- Panel de administracion ----
     ['POST', '/admin/sesiones', async ({ cuerpo, ip }) => {
@@ -153,6 +158,20 @@ export function crearManejador({ casos, casosAdmin, identidad, identidadAdmin, c
     ['GET', '/admin/notificaciones', async ({ req }) => json(200, await casosAdmin.listarNotificaciones(await adminDe(req)))],
     ['GET', '/admin/notificaciones/alcance', async ({ req, q }) => json(200, await casosAdmin.alcanceNotificacion(await adminDe(req), { tipo: q.get('tipo') ?? 'general', clienteId: q.get('cliente') || null }))],
     ['POST', '/admin/notificaciones', async ({ req, cuerpo }) => json(201, await casosAdmin.enviarNotificacion(await adminDe(req), cuerpo))],
+    ['GET', '/admin/campanas', async ({ req }) => json(200, await casosAdmin.listarCampanas(await adminDe(req)))],
+    ['POST', '/admin/campanas', async ({ req, cuerpo }) => json(201, await casosAdmin.crearCampana(await adminDe(req), cuerpo))],
+    ['PATCH', /^\/admin\/campanas\/(\d+)$/, async ({ req, p, cuerpo }) => json(200, await casosAdmin.actualizarCampana(await adminDe(req), Number(p[0]), cuerpo))],
+    ['GET', '/admin/vitrina', async ({ req }) => json(200, await casosAdmin.listarVitrina(await adminDe(req)))],
+    ['POST', '/admin/vitrina', async ({ req, cuerpo }) => json(201, await casosAdmin.crearVitrina(await adminDe(req), cuerpo))],
+    ['PATCH', /^\/admin\/vitrina\/(\d+)$/, async ({ req, p, cuerpo }) => json(200, await casosAdmin.actualizarVitrina(await adminDe(req), Number(p[0]), cuerpo))],
+    ['GET', '/admin/encuesta', async ({ req }) => json(200, await casosAdmin.resultadosEncuesta(await adminDe(req)))],
+    ['GET', '/admin/encuesta/preguntas', async ({ req }) => json(200, await casosAdmin.listarPreguntas(await adminDe(req)))],
+    ['POST', '/admin/encuesta/preguntas', async ({ req, cuerpo }) => json(201, await casosAdmin.crearPregunta(await adminDe(req), cuerpo))],
+    ['PATCH', /^\/admin\/encuesta\/preguntas\/(\d+)$/, async ({ req, p, cuerpo }) => json(200, await casosAdmin.actualizarPregunta(await adminDe(req), Number(p[0]), cuerpo))],
+    ['GET', '/admin/metricas', async ({ req, q }) => json(200, await casosAdmin.metricas(await adminDe(req), q.get('dias') ?? 30))],
+
+    // ---- Tareas automaticas (las dispara Supabase una vez por dia) ----
+    ['POST', '/tareas/diarias', async ({ req }) => { conClave(req, 'tareasToken'); return json(200, await tareas.diarias()); }],
 
     // ---- Caja del local ----
     ['GET', /^\/caja\/codigos\/([^/]+)$/, async ({ req, p }) => { conClave(req, 'cajaToken'); return json(200, await casos.consultarCodigo(p[0])); }],
