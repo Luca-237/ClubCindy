@@ -4,5 +4,14 @@
 Options -Indexes
 DirectoryIndex index.html
 RewriteEngine On
+
+# La direccion oficial es https://clubcindy.bagsstore.com.ar (tiene certificado valido; la camara necesita HTTPS).
+# clubcindy.cindy.ar (sin certificado vigente) y el acceso por http se mandan ahi.
+RewriteCond %{HTTP_HOST} ^(www\.)?clubcindy\.cindy\.ar$ [NC,OR]
+RewriteCond %{HTTP_HOST} ^www\.clubcindy\.bagsstore\.com\.ar$ [NC,OR]
+RewriteCond %{HTTPS} off
+RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)
+RewriteRule ^(.*)$ https://clubcindy.bagsstore.com.ar/$1 [R=301,L]
+
 RewriteCond %{REQUEST_URI} !^/publicado/
 RewriteRule ^(.*)$ publicado/$1 [L]

@@ -28,7 +28,7 @@ if ($ClavesNuevas) {
       'CAJA_TOKEN=' + $caja
       'GESTION_TOKEN=' + $gestion
       'MODO_GESTION=pendiente'
-      'ORIGENES_PERMITIDOS=https://clubcindy.cindy.ar,http://clubcindy.cindy.ar'
+      'ORIGENES_PERMITIDOS=https://clubcindy.bagsstore.com.ar'
     ) | Set-Content -Path $tmp -Encoding ascii
     npx supabase secrets set --env-file $tmp --remote=$ref --yes
     if ($LASTEXITCODE -ne 0) { throw 'No se pudieron cargar los secretos.' }
