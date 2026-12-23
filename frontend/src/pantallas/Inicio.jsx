@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icono, Accion, CuentaRegresiva } from '../componentes/basicos.jsx';
 import { fechaCorta, fechaHora, iconoMovimiento } from '../nucleo/formato.js';
 import { NOVEDADES, PREMIO_SORTEO } from '../nucleo/contenido.js';
+import { Vitrina } from '../componentes/Vitrina.jsx';
 
 export function FilasMovimientos({ movimientos }) {
   if (!movimientos.length) return <p className="note" style={{ padding: '0 16px 16px' }}>Todavía no hay movimientos.</p>;
@@ -75,5 +76,6 @@ export function Inicio({ r, ir, abrirHoja, abrirPerfil, tema, escritorio = false
     </div>
     <p className="note nota">Sumás 1 punto cada $ {r.reglas.pesosPorPunto.toLocaleString('es-AR')} escaneando el QR de tu factura dentro de los {r.reglas.diasParaEscanear} días.</p>
     </div>
+    <Vitrina />
   </>;
 }
