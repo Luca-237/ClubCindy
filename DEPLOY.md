@@ -45,6 +45,9 @@ El script aplica las migraciones 003, 004 y 005, corre las pruebas, copia el nú
   - La migración 004 le da permisos a `service_role`. Los proyectos nuevos de Supabase ya no los dan solos; sin ella, todo lo que usa la base da 503 (`permission denied`).
   - Errores de la función: `npx supabase logs --remote=axsywgcwnkszfvkgntyx --service functions --level error --since 1h`. El `id` que devuelve un 503 aparece al principio del mensaje.
 
+- [x] Panel de administración en `/admin` y migración 007 (administradores, sorteos programados e historial) aplicada (2026-12-23). El sorteo del 31/12 a las 20 h quedó cargado con el premio de ejemplo: cambiarlo desde el panel.
+- [ ] Crear el primer administrador: `npm --prefix backend run crear-admin` (pide usuario y contraseña en la terminal; solo guarda el hash). Los demás se agregan desde el panel.
+
 Sobre `cindy.ar`: su wildcard `*.cindy.ar` venció el 21/09/2024 y Ferozo no lo renueva. Lo marca como "Dns Externo" porque la raíz es un CNAME a `sparkpostmail.com`. Por eso el club usa bagsstore. Si algún día se arregla, alcanza con sacar la regla de redirección del `.htaccess` y sumar el origen en `ORIGENES_PERMITIDOS`.
 
 ## Probar
@@ -53,6 +56,7 @@ Sobre `cindy.ar`: su wildcard `*.cindy.ar` venció el 21/09/2024 y Ferozo no lo 
 - Crear una cuenta, salir e ingresar de nuevo.
 - Escanear desde un celular: la cámara tiene que pedir permiso. Una factura de Cindy suma el 1 % de su importe.
 - 6 contraseñas mal seguidas para el mismo DNI: la sexta responde "Probaste muchas veces".
+- `https://clubcindy.bagsstore.com.ar/admin` abre el ingreso del panel. Con un token de cliente, `/api/admin/...` responde 401.
 
 ## Diferencias con correr la API en un servidor propio
 - **Vencimiento de códigos:** no hay tarea "cada minuto". Los códigos vencidos se devuelven aprovechando los pedidos que llegan, como mucho una vez por minuto.

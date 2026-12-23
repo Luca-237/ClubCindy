@@ -11,8 +11,8 @@ import { armar } from './nucleo/contenedor.js';
 import { crearManejador } from './nucleo/http/manejador.js';
 
 const config = leerConfig({ ...Deno.env.toObject(), NODE_ENV: 'production', MODO_DATOS: 'supabase' });
-const { casos, identidad, intentos } = armar(config);
-const manejar = crearManejador({ casos, identidad, config, intentos });
+const { casos, casosAdmin, identidad, identidadAdmin, intentos } = armar(config);
+const manejar = crearManejador({ casos, casosAdmin, identidad, identidadAdmin, config, intentos });
 
 // Sin servidor permanente no hay "cada minuto": los codigos vencidos se devuelven
 // aprovechando los pedidos, como mucho una vez por minuto por instancia.

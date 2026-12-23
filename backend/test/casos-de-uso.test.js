@@ -17,7 +17,7 @@ function armarPrueba({ reglas = REGLAS_RECORRIDO, gestion: gestionPropia } = {})
   let ahora = new Date(AHORA);
   const reloj = { ahora: () => new Date(ahora) };
   let n = 0; const azar = { siguiente: () => ((n++ * 0.6180339887) % 1) };
-  const mem = crearMemoria({ reglas });
+  const mem = crearMemoria({ reglas, sorteos: [{ fecha: new Date('2026-12-31T23:00:00Z'), premio: 'Valija de cabina' }] });
   const facturas = facturasDeEjemplo(AHORA);
   const gestion = gestionPropia ?? crearGestionDemo(facturas);
   // credenciales de prueba: ids u1, u2... en orden de alta y hash trivial (rapido)

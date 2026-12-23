@@ -9,3 +9,12 @@ AddType application/manifest+json .webmanifest
     Header set Cache-Control "no-cache"
   </FilesMatch>
 </IfModule>
+
+# El panel (/admin) es la misma app: se sirve index.html y React muestra el panel.
+# Solo esa ruta: un archivo que no existe sigue dando 404. Los buscadores no lo indexan.
+RewriteEngine On
+RewriteRule ^admin(/.*)?$ index.html [L]
+<IfModule mod_headers.c>
+  SetEnvIf Request_URI "^/admin" PANEL_ADMIN
+  Header set X-Robots-Tag "noindex, nofollow" env=PANEL_ADMIN
+</IfModule>

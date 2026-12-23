@@ -6,7 +6,7 @@ import { diaArgentina, inicioDiaArgentina } from '../dominio/fechas.js';
 import { leerQrArca, QrInvalido, claveComprobante, nombreComprobante } from '../dominio/factura-qr.js';
 import { crearReglas, participaPuntoDeVenta } from '../dominio/reglas.js';
 import { validarFactura, mensajeCliente } from '../dominio/validacion-factura.js';
-import { generarCodigoCanje, normalizarCodigo, esCodigoValido, vencimientoCodigo, generarNumeroSorteo, proximoSorteo, proximoPremio } from '../dominio/canje.js';
+import { generarCodigoCanje, normalizarCodigo, esCodigoValido, vencimientoCodigo, generarNumeroSorteo, proximoPremio } from '../dominio/canje.js';
 import { validarRegistro, validarPerfil, validarAvisos, validarContrasena, normalizarDni, AVISOS_POR_DEFECTO } from '../dominio/perfil.js';
 import { FacturaYaUsada, LimiteDiario, SaldoInsuficiente, NumeroOcupado } from './puertos.js';
 
@@ -16,7 +16,7 @@ const saldoInsuficiente = () => new ErrorDominio(CODIGOS.SALDO_INSUFICIENTE, 'No
 /**
  * @param {object} p  adaptadores de cada puerto (ver puertos.js)
  */
-export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas, gestion, auditoria, credenciales, reloj, azar }) {
+export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas, sorteos, gestion, auditoria, credenciales, reloj, azar }) {
   const leerReglas = async () => crearReglas(await reglas.obtener());
   const azarFn = () => azar.siguiente();
 
@@ -71,9 +71,10 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
     /** Todo lo que muestra la pantalla de inicio. */
     async resumen(authId) {
       const c = await clienteDe(authId);
-      const ahora = reloj.ahora(), sorteo = proximoSorteo(ahora);
+      const sorteo = await sorteos.proximo(reloj.ahora());
       const [r, movs, codigos, numeros, lista] = await Promise.all([
-        leerReglas(), consultas.movimientos(c.id, 20), consultas.codigosDe(c.id, 20), consultas.numerosDe(c.id, sorteo), premios.listar()
+        leerReglas(), consultas.movimientos(c.id, 20), consultas.codigosDe(c.id, 20),
+        sorteo ? consultas.numerosDe(c.id, sorteo.fecha) : [], premios.listar()
       ]);
       return {
         cliente: c,
@@ -81,7 +82,8 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
         proximoPremio: proximoPremio(lista, c.saldo),
         movimientos: movs,
         codigos,
-        sorteo: { fecha: sorteo, costo: r.puntosPorNumeroSorteo, numeros },
+        // null si no hay ningun sorteo programado
+        sorteo: sorteo && { fecha: sorteo.fecha, premio: sorteo.premio, descripcion: sorteo.descripcion, costo: r.puntosPorNumeroSorteo, numeros },
         reglas: { pesosPorPunto: r.pesosPorPunto, diasParaEscanear: r.diasParaEscanear, fechaDesde: r.fechaDesde, minutosCodigo: r.minutosCodigo }
       };
     },
@@ -150,7 +152,9 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
     /** Comprar un numero para el proximo sorteo. */
     async comprarNumeroSorteo(authId) {
       const c = await clienteDe(authId);
-      const ahora = reloj.ahora(), r = await leerReglas(), sorteo = proximoSorteo(ahora);
+      const ahora = reloj.ahora(), r = await leerReglas(), proximo = await sorteos.proximo(ahora);
+      if (!proximo) throw new ErrorDominio(CODIGOS.CONFLICTO, 'Ahora no hay ningún sorteo programado.');
+      const sorteo = proximo.fecha;
       if (c.saldo < r.puntosPorNumeroSorteo) throw saldoInsuficiente();
       for (let intento = 0; intento < 20; intento++) {
         const numero = generarNumeroSorteo(azarFn);

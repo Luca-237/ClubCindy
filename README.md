@@ -59,8 +59,25 @@ Se puede instalar en el celular como app (manifiesto `frontend/public/manifest.w
 
 La app se adapta al ancho: en el celular es como el prototipo; desde 768 px la barra de navegacion flota abajo al centro y las hojas pasan a ser ventanas; desde 1000 px (computadora) no hay arrastre: todo es una sola pagina con scroll vertical (inicio en dos columnas, las novedades en grilla y los premios debajo) y la barra lleva a cada seccion (referencia: la web de We! Soft). La pieza `Largo` (computadora) y `Carril` (celular y tableta) tienen la misma interfaz, asi que las pantallas no cambian.
 
+## Panel de administracion (/admin)
+
+En `https://clubcindy.bagsstore.com.ar/admin`, pensado para computadora y sin enlace desde la app de clientes. Se descarga aparte (`frontend/src/admin/`), asi que los clientes no lo cargan. Secciones:
+
+- **Clientes:** busqueda por nombre, DNI, celular o email (sin importar tildes); ficha con datos, actividad y codigos; dar o quitar puntos con un motivo (el cliente lo ve en su actividad); contraseña temporal para quien se la olvido (se muestra una sola vez).
+- **Codigos de canje:** verificar un codigo, marcarlo usado y ver la lista por estado.
+- **Premios:** alta, edicion de puntos y descripcion, orden, pausar o activar.
+- **Sorteos:** programar dia, hora y premio. La app muestra siempre el proximo programado. Llegada la fecha, "Sortear" elige al azar uno de los numeros vendidos y guarda numero, ganador y quien sorteo. Cancelar devuelve los puntos de los numeros vendidos. La fecha no se cambia si ya hay numeros.
+- **Reglas:** pesos por punto, facturas por dia, desde que fecha valen, plazo para escanear, puntos de venta, costo del numero de sorteo y vigencia del codigo.
+- **Administradores:** cada persona con su usuario; los nuevos reciben una contraseña temporal que tienen que cambiar al entrar. Se pueden desactivar.
+- **Historial:** todo lo que hizo cada administrador (tabla `acciones_admin`).
+
+La sesion del panel usa otra firma que la de los clientes (un token de cliente no sirve en el panel), dura 12 horas y vive en `sessionStorage` (se cierra al cerrar la pestaña). El ingreso tiene el mismo freno de intentos: 5 por usuario y 30 por IP en 15 minutos.
+
+El primer administrador se crea desde la terminal: `npm --prefix backend run crear-admin` pide usuario, nombre y contraseña (no se ve al escribirla) y guarda solo el hash en Supabase. Necesita la CLI con sesion iniciada. En la PC, con datos en memoria, hay un administrador de prueba `admin` con la clave de `ADMIN_LOCAL_CLAVE` (ver `backend/.env.example`).
+
 ## Pendiente
 
-- Recuperar la contraseña olvidada (codigo por WhatsApp o SMS). Hoy no hay forma, y como el DNI es unico el cliente tampoco puede crear otra cuenta: hay que resolverlo a mano en la base.
+- Recuperar la contraseña olvidada por el propio cliente (codigo por WhatsApp o SMS). Mientras tanto, un administrador le genera una contraseña temporal desde el panel.
 - Adaptador del sistema de gestion (Manager / Odoo) para confirmar que la factura existe. Hasta tenerlo, en produccion las facturas se rechazan.
-- Pantalla de caja para validar los codigos (la API ya existe: `/api/caja/codigos/:codigo`).
+- Pantalla de caja para validar los codigos (la API ya existe: `/api/caja/codigos/:codigo`). Por ahora se hace desde el panel, en Codigos de canje.
+- Avisarle al ganador de un sorteo (hoy se lo busca en Clientes y se le escribe).

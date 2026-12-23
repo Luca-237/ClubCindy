@@ -41,6 +41,17 @@ export const PUERTOS = Object.freeze({
   /** Reglas configurables. */
   reglas: ['obtener'],
 
+  /**
+   * Sorteos programados desde el panel. Los numeros de cada sorteo se identifican por su fecha.
+   * - proximo(ahora): el programado mas cercano con fecha futura, o null.
+   * - cancelar: devuelve los puntos de los numeros vendidos. - sortear: null si ya no estaba programado.
+   */
+  sorteos: ['proximo', 'listar', 'porId', 'crear', 'actualizar', 'cancelar', 'sortear'],
+
+  /** Datos del panel de administracion (administradores, busquedas, ajustes e historial). */
+  admin: ['adminPorUsuario', 'adminPorId', 'listarAdmins', 'crearAdmin', 'actualizarAdmin', 'buscarClientes', 'ajustarPuntos',
+    'listarCodigos', 'listarPremios', 'crearPremio', 'actualizarPremio', 'guardarReglas', 'registrarAccion', 'listarAcciones'],
+
   /** Sistema de gestion (Manager hoy, Odoo despues): fuente de verdad de las facturas. */
   gestion: ['buscarComprobante'],
 

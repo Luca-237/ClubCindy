@@ -2,6 +2,7 @@
 // Cambiar Supabase por otra base, o el sistema de gestion demo por Odoo, se hace solo aca.
 
 import { crearCasosDeUso } from './aplicacion/casos-de-uso.js';
+import { crearCasosAdmin } from './aplicacion/admin.js';
 import { verificarPuerto } from './aplicacion/puertos.js';
 import { crearMemoria } from './infraestructura/memoria/memoria.js';
 import { crearSupabase, crearClienteSupabase } from './infraestructura/supabase/supabase.js';
@@ -25,12 +26,23 @@ export function armar(config, extras = {}) {
     : config.modoGestion === 'qr' ? crearGestionQr()
     : crearGestionPendiente('Manager/Odoo'));
   const reloj = extras.reloj ?? relojSistema;
+  const credenciales = extras.credenciales ?? crearCredenciales();
+
+  // Solo en desarrollo con datos en memoria: un administrador de prueba (usuario "admin").
+  // En Supabase el primero se crea con `npm run crear-admin`.
+  if (config.modoDatos === 'memoria' && !config.produccion && !extras.sinAdminLocal) {
+    credenciales.hashear(config.adminLocalClave).then(claveHash =>
+      datos.admin.crearAdmin({ id: credenciales.nuevoId(), usuario: 'admin', nombre: 'Administrador local', claveHash, ahora: new Date() })
+        .then(a => datos.admin.actualizarAdmin(a.id, { claveTemporal: false })));
+  }
   const identidad = crearSesiones({ secreto: config.sesionSecreto, dias: config.sesionDias, reloj });
+  // Sesiones del panel: otra firma (un token de cliente nunca sirve como de administrador) y 12 horas.
+  const identidadAdmin = crearSesiones({ secreto: config.sesionSecreto + ':admin', dias: 0.5, reloj });
 
   const puertos = {
     clientes: datos.clientes, cuentas: datos.cuentas, consultas: datos.consultas, premios: datos.premios,
-    reglas: datos.reglas, auditoria: datos.auditoria, gestion,
-    credenciales: extras.credenciales ?? crearCredenciales(),
+    reglas: datos.reglas, sorteos: datos.sorteos, admin: datos.admin, auditoria: datos.auditoria, gestion,
+    credenciales,
     reloj, azar: extras.azar ?? azarSeguro
   };
   for (const [nombre, adaptador] of Object.entries(puertos)) verificarPuerto(nombre, adaptador);
@@ -38,5 +50,5 @@ export function armar(config, extras = {}) {
   // Intentos de ingreso: en la base si hay Supabase (sirve con varias instancias), si no en memoria.
   const intentos = extras.intentos ?? (sb ? crearIntentosSupabase(sb) : crearLimitador());
 
-  return { casos: crearCasosDeUso(puertos), identidad, datos, intentos };
+  return { casos: crearCasosDeUso(puertos), casosAdmin: crearCasosAdmin(puertos), identidad, identidadAdmin, datos, intentos };
 }

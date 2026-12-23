@@ -15,6 +15,7 @@ const ESTADOS = {
   [CODIGOS.CODIGO_INEXISTENTE]: 404,
   [CODIGOS.YA_REGISTRADO]: 409,
   [CODIGOS.CODIGO_USADO]: 409,
+  [CODIGOS.CONFLICTO]: 409,
   [CODIGOS.CODIGO_VENCIDO]: 410,
   [CODIGOS.SALDO_INSUFICIENTE]: 422
 };
@@ -48,7 +49,7 @@ async function leerJson(req) {
  * @param {{error:Function}} [p.registro]
  * @returns {(req: Request, info?: {ip?: string}) => Promise<Response>}
  */
-export function crearManejador({ casos, identidad, config, intentos, registro = console }) {
+export function crearManejador({ casos, casosAdmin, identidad, identidadAdmin, config, intentos, registro = console }) {
   const json = (estado, datos) => new Response(datos === undefined ? null : JSON.stringify(datos), {
     status: estado, headers: datos === undefined ? {} : { 'Content-Type': 'application/json; charset=utf-8' }
   });
@@ -59,12 +60,18 @@ export function crearManejador({ casos, identidad, config, intentos, registro = 
     if (!u) throw new ErrorDominio(CODIGOS.NO_AUTORIZADO, 'Iniciá sesión para continuar.');
     return u.authId;
   };
+  const adminDe = async req => {
+    const t = portador(req);
+    const u = t && identidadAdmin ? await identidadAdmin.usuarioDeToken(t) : null;
+    if (!u) throw new ErrorDominio(CODIGOS.NO_AUTORIZADO, 'Iniciá sesión para continuar.');
+    return u.authId;
+  };
   const conClave = (req, clave) => {
     const t = portador(req);
     if (!config[clave] || !t || !iguales(t, config[clave])) throw new ErrorDominio(CODIGOS.NO_AUTORIZADO, 'No autorizado.');
   };
 
-  // [metodo, ruta, accion(ctx)] ; ctx = {req, cuerpo, p (parametros), ip}
+  // [metodo, ruta, accion(ctx)] ; ctx = {req, cuerpo, p (parametros), q (query), ip}
   const RUTAS = [
     ['GET', '/salud', () => json(200, { ok: true })],
 
@@ -98,6 +105,46 @@ export function crearManejador({ casos, identidad, config, intentos, registro = 
     ['GET', '/premios', async () => json(200, await casos.listarPremios())],
     ['POST', '/canjes', async ({ req, cuerpo }) => json(201, await casos.canjear(await cliente(req), String(cuerpo?.premioId ?? '')))],
     ['POST', '/sorteos/numeros', async ({ req }) => json(201, await casos.comprarNumeroSorteo(await cliente(req)))],
+
+    // ---- Panel de administracion ----
+    ['POST', '/admin/sesiones', async ({ cuerpo, ip }) => {
+      const usu = 'adm:' + String(cuerpo?.usuario ?? '').trim().toLowerCase().slice(0, 40);
+      const dir = 'ip:' + ip;
+      if (await intentos.bloqueado(usu, 5) || await intentos.bloqueado(dir, 30)) {
+        throw new ErrorDominio(CODIGOS.DEMASIADOS_INTENTOS, 'Probaste muchas veces. Esperá 15 minutos y volvé a intentar.');
+      }
+      try {
+        const { adminId } = await casosAdmin.ingresar(cuerpo);
+        await intentos.limpiar(usu);
+        return json(200, { token: identidadAdmin.emitir(adminId) });
+      } catch (e) {
+        if (e instanceof ErrorDominio && e.codigo === CODIGOS.CREDENCIALES_INVALIDAS) { await intentos.fallo(usu); await intentos.fallo(dir); }
+        throw e;
+      }
+    }],
+    ['GET', '/admin/yo', async ({ req }) => json(200, await casosAdmin.yo(await adminDe(req)))],
+    ['PATCH', '/admin/yo/contrasena', async ({ req, cuerpo }) => json(200, await casosAdmin.cambiarMiContrasena(await adminDe(req), cuerpo))],
+    ['GET', '/admin/clientes', async ({ req, q }) => json(200, await casosAdmin.buscarClientes(await adminDe(req), q.get('q') ?? ''))],
+    ['GET', /^\/admin\/clientes\/([^/]+)$/, async ({ req, p }) => json(200, await casosAdmin.detalleCliente(await adminDe(req), p[0]))],
+    ['POST', /^\/admin\/clientes\/([^/]+)\/ajustes$/, async ({ req, p, cuerpo }) => json(200, await casosAdmin.ajustarPuntos(await adminDe(req), p[0], cuerpo))],
+    ['POST', /^\/admin\/clientes\/([^/]+)\/clave-temporal$/, async ({ req, p }) => json(200, await casosAdmin.claveTemporalCliente(await adminDe(req), p[0]))],
+    ['GET', '/admin/codigos', async ({ req, q }) => json(200, await casosAdmin.listarCodigos(await adminDe(req), { estado: q.get('estado') ?? '', texto: q.get('q') ?? '' }))],
+    ['GET', /^\/admin\/codigos\/([^/]+)$/, async ({ req, p }) => json(200, await casosAdmin.consultarCodigo(await adminDe(req), p[0]))],
+    ['POST', /^\/admin\/codigos\/([^/]+)\/aplicar$/, async ({ req, p }) => json(200, await casosAdmin.aplicarCodigo(await adminDe(req), p[0]))],
+    ['GET', '/admin/premios', async ({ req }) => json(200, await casosAdmin.listarPremios(await adminDe(req)))],
+    ['POST', '/admin/premios', async ({ req, cuerpo }) => json(201, await casosAdmin.crearPremio(await adminDe(req), cuerpo))],
+    ['PATCH', /^\/admin\/premios\/([^/]+)$/, async ({ req, p, cuerpo }) => json(200, await casosAdmin.actualizarPremio(await adminDe(req), p[0], cuerpo))],
+    ['GET', '/admin/sorteos', async ({ req }) => json(200, await casosAdmin.listarSorteos(await adminDe(req)))],
+    ['POST', '/admin/sorteos', async ({ req, cuerpo }) => json(201, await casosAdmin.crearSorteo(await adminDe(req), cuerpo))],
+    ['PATCH', /^\/admin\/sorteos\/(\d+)$/, async ({ req, p, cuerpo }) => json(200, await casosAdmin.actualizarSorteo(await adminDe(req), Number(p[0]), cuerpo))],
+    ['POST', /^\/admin\/sorteos\/(\d+)\/cancelar$/, async ({ req, p }) => json(200, await casosAdmin.cancelarSorteo(await adminDe(req), Number(p[0])))],
+    ['POST', /^\/admin\/sorteos\/(\d+)\/sortear$/, async ({ req, p }) => json(200, await casosAdmin.sortear(await adminDe(req), Number(p[0])))],
+    ['GET', '/admin/reglas', async ({ req }) => json(200, await casosAdmin.obtenerReglas(await adminDe(req)))],
+    ['PATCH', '/admin/reglas', async ({ req, cuerpo }) => json(200, await casosAdmin.actualizarReglas(await adminDe(req), cuerpo))],
+    ['GET', '/admin/admins', async ({ req }) => json(200, await casosAdmin.listarAdmins(await adminDe(req)))],
+    ['POST', '/admin/admins', async ({ req, cuerpo }) => json(201, await casosAdmin.crearAdmin(await adminDe(req), cuerpo))],
+    ['PATCH', /^\/admin\/admins\/([^/]+)$/, async ({ req, p, cuerpo }) => json(200, await casosAdmin.actualizarAdmin(await adminDe(req), p[0], cuerpo))],
+    ['GET', '/admin/acciones', async ({ req }) => json(200, await casosAdmin.listarAcciones(await adminDe(req)))],
 
     // ---- Caja del local ----
     ['GET', /^\/caja\/codigos\/([^/]+)$/, async ({ req, p }) => { conClave(req, 'cajaToken'); return json(200, await casos.consultarCodigo(p[0])); }],
@@ -137,14 +184,14 @@ export function crearManejador({ casos, identidad, config, intentos, registro = 
   return async function manejar(req, { ip = '' } = {}) {
     if (req.method === 'OPTIONS') return cors(req, new Response(null, { status: 204 }));
     // La ruta es lo que sigue a "/api" (en Supabase llega como /club/api/...).
-    const camino = new URL(req.url).pathname;
+    const direccion = new URL(req.url), camino = direccion.pathname;
     const i = camino.indexOf('/api/');
     const ruta = i >= 0 ? camino.slice(i + 4) : null;
     try {
       const r = ruta && buscar(req.method, ruta);
       if (!r) return cors(req, json(404, { error: { codigo: CODIGOS.NO_ENCONTRADO, mensaje: 'No existe.' } }));
       const cuerpo = await leerJson(req);
-      return cors(req, await r.accion({ req, cuerpo, p: r.p, ip }));
+      return cors(req, await r.accion({ req, cuerpo, p: r.p, q: direccion.searchParams, ip }));
     } catch (err) {
       if (err instanceof ErrorDominio) {
         return cors(req, json(ESTADOS[err.codigo] ?? 400, { error: { codigo: err.codigo, mensaje: err.message, ...err.extra } }));

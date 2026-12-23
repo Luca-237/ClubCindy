@@ -19,7 +19,9 @@ export function leerConfig(env = process.env) {
     supabaseClaveServicio: env.SUPABASE_SERVICE_ROLE_KEY ?? '',
     cajaToken: env.CAJA_TOKEN ?? '',
     gestionToken: env.GESTION_TOKEN ?? '',
-    origenesPermitidos: lista(env.ORIGENES_PERMITIDOS ?? 'http://localhost:5195')
+    origenesPermitidos: lista(env.ORIGENES_PERMITIDOS ?? 'http://localhost:5195'),
+    // Clave del administrador de prueba "admin" (solo con MODO_DATOS=memoria, nunca en produccion).
+    adminLocalClave: env.ADMIN_LOCAL_CLAVE || 'admin-local-1234'
   };
 
   const errores = [];

@@ -4,7 +4,6 @@ export const NOVEDADES = [
   { titulo: 'Llegaron las valijas 2027', texto: 'Nueva línea en el local de Villa María.', color: '#141414' },
   { titulo: 'Tu cumple suma', texto: 'En tu mes, 50 puntos de regalo.', color: '#8a2d0f' }
 ];
-export const PREMIO_SORTEO = 'Valija de cabina (ejemplo)';
 
 // Vitrina: seleccion de marroquineria que tambien se vende en Cindy Minorista. Sin precios, solo titulo e imagen.
 // Las fotos son las de la tienda online de Cindy Mayorista (CDN de Tiendanube).

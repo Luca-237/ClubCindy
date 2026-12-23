@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icono, Accion, CuentaRegresiva } from '../componentes/basicos.jsx';
 import { condicionFactura, fechaCorta, fechaHora, iconoMovimiento, pesos } from '../nucleo/formato.js';
-import { NOVEDADES, PREMIO_SORTEO } from '../nucleo/contenido.js';
+import { NOVEDADES } from '../nucleo/contenido.js';
 import { Vitrina } from '../componentes/Vitrina.jsx';
 
 export function FilasMovimientos({ movimientos }) {
@@ -35,7 +35,7 @@ export function Inicio({ r, ir, abrirHoja, abrirPerfil, tema, escritorio = false
   const pc = nx ? Math.max(0, Math.min(100, saldo / nx.puntos * 100)) : 0;
   const msg = saldo < 0 ? 'Saldo negativo por una devolución. Se compensa con tus próximas compras.'
     : !nx ? '' : saldo >= nx.puntos ? `Ya podés canjear ${nx.nombre}.` : `Te faltan ${nx.puntos - saldo} pts para ${nx.nombre}.`;
-  const alcanza = saldo >= sorteo.costo;
+  const alcanza = sorteo && saldo >= sorteo.costo;
 
   return <>
     <div className="hd"><div className="hdi">
@@ -59,9 +59,10 @@ export function Inicio({ r, ir, abrirHoja, abrirPerfil, tema, escritorio = false
       <Accion icono="help" texto="Cómo funciona" onClick={() => abrirHoja('como')} />
     </div>
     <Novedades />
-    <div className="c rf">
-      <div className="rfh"><span className="ci"><Icono n="ticket" /></span><div className="tx"><b>Sorteo del mes</b><small>Premio: {PREMIO_SORTEO}</small></div></div>
-      <p className="rfd">Próximo sorteo el <b>{fechaHora(sorteo.fecha)}</b></p>
+    {sorteo ? <div className="c rf">
+      <div className="rfh"><span className="ci"><Icono n="ticket" /></span><div className="tx"><b>Próximo sorteo</b><small>Premio: {sorteo.premio}</small></div></div>
+      {sorteo.descripcion && <p className="rfd">{sorteo.descripcion}</p>}
+      <p className="rfd">Se sortea el <b>{fechaHora(sorteo.fecha)}</b></p>
       <CuentaRegresiva hasta={sorteo.fecha} />
       <div className="rfn">{sorteo.numeros.length
         ? <>Tus números: {sorteo.numeros.slice(-6).map(n => <span className="nm" key={n}>{n}</span>)}{sorteo.numeros.length > 6 && ` y ${sorteo.numeros.length - 6} más`}</>
@@ -69,7 +70,10 @@ export function Inicio({ r, ir, abrirHoja, abrirPerfil, tema, escritorio = false
       <button className="lnk" type="button" disabled={!alcanza} onClick={() => abrirHoja('sorteo')}>
         {alcanza ? `Canjear ${sorteo.costo} pts por un número` : `Te faltan ${sorteo.costo - saldo} pts para un número`} <Icono n="chev" />
       </button>
-    </div>
+    </div> : <div className="c rf">
+      <div className="rfh"><span className="ci"><Icono n="ticket" /></span><div className="tx"><b>Sorteos</b><small>Ahora no hay ningún sorteo programado.</small></div></div>
+      <p className="rfd">Te avisamos cuando se abra el próximo.</p>
+    </div>}
     <div className="c actv">
       <div className="sec"><h3>Actividad</h3><button type="button" onClick={() => abrirHoja('actividad')}>Ver todo</button></div>
       <FilasMovimientos movimientos={r.movimientos.slice(0, 4)} />

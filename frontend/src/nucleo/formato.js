@@ -24,7 +24,7 @@ export function partesRestantes(hasta, ahora = Date.now()) {
   });
 }
 
-export const iconoMovimiento = tipo => ({ factura: 'receipt', canje: 'ticket', sorteo: 'ticket', vencimiento: 'undo', devolucion: 'undo' }[tipo] ?? 'receipt');
+export const iconoMovimiento = tipo => ({ factura: 'receipt', canje: 'ticket', sorteo: 'ticket', vencimiento: 'undo', devolucion: 'undo', ajuste: 'sliders' }[tipo] ?? 'receipt');
 
 export function estadoCodigo(c, ahora = Date.now()) {
   if (c.estado === 'usado') return { clase: 'used', texto: 'Usado en caja' };

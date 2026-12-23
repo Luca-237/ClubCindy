@@ -13,7 +13,8 @@
     "test": "node --test \"test/**/*.test.js\"",
     "caja": "node scripts/caja.js",
     "qr-ejemplo": "node scripts/qr-ejemplo.js",
-    "preparar-funcion": "node scripts/preparar-funcion.js"
+    "preparar-funcion": "node scripts/preparar-funcion.js",
+    "crear-admin": "node scripts/crear-admin.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

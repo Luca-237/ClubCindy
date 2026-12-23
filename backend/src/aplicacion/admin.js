@@ -1,0 +1,258 @@
+// Casos de uso del panel de administracion. Cada accion que cambia algo queda registrada
+// (quien, que y a que cliente) en el historial de acciones.
+
+import { ErrorDominio, CODIGOS } from '../dominio/errores.js';
+import { crearReglas } from '../dominio/reglas.js';
+import { normalizarCodigo, esCodigoValido } from '../dominio/canje.js';
+import { validarContrasena } from '../dominio/perfil.js';
+import {
+  normalizarUsuario, validarAdminNuevo, validarAjuste, validarPremio, idDePremio,
+  validarSorteo, validarCambioReglas, generarClaveTemporal
+} from '../dominio/admin.js';
+
+const noEncontrado = que => new ErrorDominio(CODIGOS.NO_ENCONTRADO, `No existe ${que}.`);
+const conflicto = mensaje => new ErrorDominio(CODIGOS.CONFLICTO, mensaje);
+const sinClave = ({ claveHash, ...a }) => a; // eslint-disable-line no-unused-vars
+
+export function crearCasosAdmin({ admin, sorteos, clientes, cuentas, consultas, reglas, credenciales, reloj, azar }) {
+  const azarFn = () => azar.siguiente();
+  const leerReglas = async () => crearReglas(await reglas.obtener());
+
+  async function adminActivo(adminId) {
+    const a = await admin.adminPorId(adminId);
+    if (!a || !a.activo) throw new ErrorDominio(CODIGOS.NO_AUTORIZADO, 'Iniciá sesión para continuar.');
+    return a;
+  }
+  async function clienteDe(id) {
+    const c = await clientes.porId(id);
+    if (!c) throw noEncontrado('ese cliente');
+    return c;
+  }
+  const anotar = (a, accion, detalle = {}, clienteId = null) =>
+    admin.registrarAccion({ adminId: a.id, accion, clienteId, detalle, ahora: reloj.ahora() });
+
+  return {
+    // ---- Sesion ----
+
+    /** Ingreso al panel. Mismo error si el usuario no existe, esta desactivado o la clave no es. */
+    async ingresar({ usuario, contrasena } = {}) {
+      const malo = () => new ErrorDominio(CODIGOS.CREDENCIALES_INVALIDAS, 'Usuario o contraseña incorrectos.');
+      let u;
+      try { u = normalizarUsuario(usuario); } catch { throw malo(); }
+      const a = await admin.adminPorUsuario(u);
+      const ok = await credenciales.verificar(typeof contrasena === 'string' ? contrasena : '', a?.claveHash ?? null);
+      if (!a || !a.activo || !a.claveHash || !ok) throw malo();
+      await admin.actualizarAdmin(a.id, { ultimoIngreso: reloj.ahora() });
+      return { adminId: a.id };
+    },
+
+    async yo(adminId) { return sinClave(await adminActivo(adminId)); },
+
+    async cambiarMiContrasena(adminId, { actual, nueva } = {}) {
+      const a = await adminActivo(adminId);
+      const clave = validarContrasena(nueva, 'nueva');
+      const conHash = await admin.adminPorUsuario(a.usuario);
+      if (!(await credenciales.verificar(typeof actual === 'string' ? actual : '', conHash?.claveHash ?? null))) {
+        throw new ErrorDominio(CODIGOS.DATOS_INVALIDOS, 'La contraseña actual no es correcta.', { campo: 'actual' });
+      }
+      await admin.actualizarAdmin(a.id, { claveHash: await credenciales.hashear(clave), claveTemporal: false });
+      await anotar(a, 'cambio_clave_propia');
+      return { ok: true };
+    },
+
+    // ---- Clientes ----
+
+    async buscarClientes(adminId, texto = '') {
+      await adminActivo(adminId);
+      return admin.buscarClientes(String(texto ?? '').trim().slice(0, 60), 50);
+    },
+
+    async detalleCliente(adminId, clienteId) {
+      await adminActivo(adminId);
+      const c = await clienteDe(clienteId);
+      const [movimientos, codigos] = await Promise.all([consultas.movimientos(c.id, 100), consultas.codigosDe(c.id, 50)]);
+      const { authId, ...cliente } = c; // eslint-disable-line no-unused-vars
+      return { cliente, movimientos, codigos };
+    },
+
+    /** Dar (positivo) o quitar (negativo) puntos. El cliente ve el motivo en sus movimientos. */
+    async ajustarPuntos(adminId, clienteId, datos) {
+      const a = await adminActivo(adminId);
+      const c = await clienteDe(clienteId);
+      const { puntos, motivo } = validarAjuste(datos);
+      const saldo = await admin.ajustarPuntos({ clienteId: c.id, puntos, detalle: motivo, referencia: 'admin:' + a.usuario, ahora: reloj.ahora() });
+      await anotar(a, 'ajuste_puntos', { puntos, motivo, saldo }, c.id);
+      return { saldo };
+    },
+
+    /** Contraseña temporal para el cliente: se muestra una sola vez y no se guarda en texto. */
+    async claveTemporalCliente(adminId, clienteId) {
+      const a = await adminActivo(adminId);
+      const c = await clienteDe(clienteId);
+      const clave = generarClaveTemporal(azarFn);
+      await clientes.guardarClave(c.id, await credenciales.hashear(clave));
+      await anotar(a, 'clave_temporal_cliente', {}, c.id);
+      return { clave };
+    },
+
+    // ---- Codigos de canje ----
+
+    async listarCodigos(adminId, { estado = '', texto = '' } = {}) {
+      await adminActivo(adminId);
+      await cuentas.vencerCodigos(reloj.ahora());
+      const e = ['pendiente', 'usado', 'vencido'].includes(estado) ? estado : null;
+      return admin.listarCodigos({ estado: e, texto: normalizarCodigo(texto).slice(0, 6), limite: 100 });
+    },
+
+    async consultarCodigo(adminId, codigoTexto) {
+      await adminActivo(adminId);
+      const codigo = normalizarCodigo(codigoTexto);
+      if (!esCodigoValido(codigo)) throw new ErrorDominio(CODIGOS.CODIGO_INEXISTENTE, 'Código inexistente. Revisá que esté bien escrito.');
+      await cuentas.vencerCodigos(reloj.ahora());
+      const o = await consultas.codigo(codigo);
+      if (!o) throw new ErrorDominio(CODIGOS.CODIGO_INEXISTENTE, 'Código inexistente. Revisá que esté bien escrito.');
+      return o;
+    },
+
+    /** Marca el codigo como usado (se aplico el descuento en la venta). Solo una vez. */
+    async aplicarCodigo(adminId, codigoTexto) {
+      const a = await adminActivo(adminId);
+      const codigo = normalizarCodigo(codigoTexto);
+      if (!esCodigoValido(codigo)) throw new ErrorDominio(CODIGOS.CODIGO_INEXISTENTE, 'Código inexistente. Revisá que esté bien escrito.');
+      const ahora = reloj.ahora();
+      await cuentas.vencerCodigos(ahora);
+      const r = await cuentas.aplicarCodigo(codigo, ahora);
+      if (r.estado === 'inexistente') throw new ErrorDominio(CODIGOS.CODIGO_INEXISTENTE, 'Código inexistente. Revisá que esté bien escrito.');
+      if (r.estado === 'usado' && !r.aplicadoAhora) throw new ErrorDominio(CODIGOS.CODIGO_USADO, 'Este código ya se usó.', { usadoEn: r.usadoEn });
+      if (r.estado === 'vencido') throw new ErrorDominio(CODIGOS.CODIGO_VENCIDO, 'El código venció. Los puntos ya volvieron al cliente.');
+      await anotar(a, 'aplicar_codigo', { codigo, premio: r.premioNombre }, r.clienteId);
+      return r;
+    },
+
+    // ---- Premios ----
+
+    async listarPremios(adminId) { await adminActivo(adminId); return admin.listarPremios(); },
+
+    async crearPremio(adminId, datos) {
+      const a = await adminActivo(adminId);
+      const p = validarPremio(datos, { nuevo: true });
+      const existentes = (await admin.listarPremios()).map(x => x.id);
+      const premio = await admin.crearPremio({
+        id: idDePremio(p.nombre, existentes), nombre: p.nombre, descripcion: p.descripcion ?? '', puntos: p.puntos,
+        activo: p.activo ?? true, orden: p.orden ?? existentes.length + 1
+      });
+      await anotar(a, 'crear_premio', { id: premio.id, nombre: premio.nombre, puntos: premio.puntos });
+      return premio;
+    },
+
+    async actualizarPremio(adminId, id, datos) {
+      const a = await adminActivo(adminId);
+      const cambios = validarPremio(datos);
+      if (!Object.keys(cambios).length) throw new ErrorDominio(CODIGOS.DATOS_INVALIDOS, 'No hay cambios para guardar.');
+      const premio = await admin.actualizarPremio(String(id), cambios);
+      if (!premio) throw noEncontrado('ese premio');
+      await anotar(a, 'editar_premio', { id: premio.id, ...cambios });
+      return premio;
+    },
+
+    // ---- Sorteos ----
+
+    async listarSorteos(adminId) { await adminActivo(adminId); return sorteos.listar(); },
+
+    async crearSorteo(adminId, datos) {
+      const a = await adminActivo(adminId);
+      const s = validarSorteo(datos, { ahora: reloj.ahora(), nuevo: true });
+      if ((await sorteos.listar()).some(x => x.estado !== 'cancelado' && x.fecha.getTime() === s.fecha.getTime())) {
+        throw conflicto('Ya hay un sorteo programado para ese día y hora.');
+      }
+      const sorteo = await sorteos.crear({ fecha: s.fecha, premio: s.premio, descripcion: s.descripcion ?? '' });
+      await anotar(a, 'crear_sorteo', { id: sorteo.id, fecha: sorteo.fecha, premio: sorteo.premio });
+      return sorteo;
+    },
+
+    /** Cambiar premio o descripcion siempre que este programado; la fecha, solo si todavia no hay numeros. */
+    async actualizarSorteo(adminId, id, datos) {
+      const a = await adminActivo(adminId);
+      const s = await sorteos.porId(id);
+      if (!s) throw noEncontrado('ese sorteo');
+      if (s.estado !== 'programado') throw conflicto('Ese sorteo ya no se puede cambiar.');
+      const cambios = validarSorteo(datos, { ahora: reloj.ahora() });
+      if (cambios.fecha && s.numerosVendidos > 0) throw conflicto('Ya hay números vendidos: la fecha no se puede cambiar.');
+      const sorteo = await sorteos.actualizar(s.id, cambios);
+      await anotar(a, 'editar_sorteo', { id: s.id, premio: s.premio, ...cambios });
+      return sorteo;
+    },
+
+    /** Cancelar un sorteo programado. Si hay numeros vendidos, los puntos vuelven a cada cliente. */
+    async cancelarSorteo(adminId, id) {
+      const a = await adminActivo(adminId);
+      const s = await sorteos.porId(id);
+      if (!s) throw noEncontrado('ese sorteo');
+      if (s.estado !== 'programado') throw conflicto('Ese sorteo ya no se puede cancelar.');
+      const r = await sorteos.cancelar({ id: s.id, ahora: reloj.ahora() });
+      await anotar(a, 'cancelar_sorteo', { id: s.id, premio: s.premio, devueltos: r.devueltos });
+      return r;
+    },
+
+    /** Elegir al ganador al azar entre los numeros vendidos. Solo desde la fecha del sorteo y una vez. */
+    async sortear(adminId, id) {
+      const a = await adminActivo(adminId);
+      const s = await sorteos.porId(id);
+      if (!s) throw noEncontrado('ese sorteo');
+      if (s.estado !== 'programado') throw conflicto('Ese sorteo ya se hizo o se canceló.');
+      if (s.fecha > reloj.ahora()) throw conflicto('Todavía no llegó la fecha del sorteo.');
+      const r = await sorteos.sortear({ id: s.id, azar: azarFn(), adminId: a.id, ahora: reloj.ahora() });
+      if (!r) throw conflicto('Ese sorteo ya se hizo.');
+      await anotar(a, 'sortear', { id: s.id, premio: s.premio, numero: r.numeroGanador, ganador: r.ganadorNombre }, r.ganadorId);
+      return r;
+    },
+
+    // ---- Reglas ----
+
+    async obtenerReglas(adminId) { await adminActivo(adminId); return leerReglas(); },
+
+    async actualizarReglas(adminId, datos) {
+      const a = await adminActivo(adminId);
+      const cambios = validarCambioReglas(datos);
+      await admin.guardarReglas(cambios, reloj.ahora());
+      await anotar(a, 'editar_reglas', cambios);
+      return leerReglas();
+    },
+
+    // ---- Administradores ----
+
+    async listarAdmins(adminId) { await adminActivo(adminId); return (await admin.listarAdmins()).map(sinClave); },
+
+    /** Alta de otro administrador: se le genera una contraseña temporal (se muestra una sola vez). */
+    async crearAdmin(adminId, datos) {
+      const a = await adminActivo(adminId);
+      const { usuario, nombre } = validarAdminNuevo(datos);
+      if (await admin.adminPorUsuario(usuario)) throw new ErrorDominio(CODIGOS.YA_REGISTRADO, 'Ya existe un administrador con ese usuario.', { campo: 'usuario' });
+      const clave = generarClaveTemporal(azarFn);
+      const nuevo = await admin.crearAdmin({ id: credenciales.nuevoId(), usuario, nombre, claveHash: await credenciales.hashear(clave), ahora: reloj.ahora() });
+      await anotar(a, 'crear_admin', { usuario, nombre });
+      return { admin: sinClave(nuevo), clave };
+    },
+
+    /** Activar o desactivar a otro administrador, o darle una contraseña temporal nueva. */
+    async actualizarAdmin(adminId, id, { activo, claveTemporal } = {}) {
+      const a = await adminActivo(adminId);
+      const otro = await admin.adminPorId(id);
+      if (!otro) throw noEncontrado('ese administrador');
+      if (otro.id === a.id) throw conflicto('No podés cambiar tu propio usuario desde acá. Para tu contraseña usá "Mi cuenta".');
+      let clave = null;
+      if (typeof activo === 'boolean') {
+        await admin.actualizarAdmin(otro.id, { activo });
+        await anotar(a, activo ? 'activar_admin' : 'desactivar_admin', { usuario: otro.usuario });
+      }
+      if (claveTemporal === true) {
+        clave = generarClaveTemporal(azarFn);
+        await admin.actualizarAdmin(otro.id, { claveHash: await credenciales.hashear(clave), claveTemporal: true });
+        await anotar(a, 'clave_temporal_admin', { usuario: otro.usuario });
+      }
+      return { admin: sinClave(await admin.adminPorId(otro.id)), clave };
+    },
+
+    async listarAcciones(adminId) { await adminActivo(adminId); return admin.listarAcciones(200); }
+  };
+}

@@ -10,8 +10,8 @@ import { crearServidorNode } from './http/nodo.js';
 // Lee backend/.env (si existe), sin importar desde que carpeta se arranque.
 dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)), quiet: true });
 const config = leerConfig();
-const { casos, identidad, intentos } = armar(config);
-const servidor = crearServidorNode(crearManejador({ casos, identidad, config, intentos }));
+const { casos, casosAdmin, identidad, identidadAdmin, intentos } = armar(config);
+const servidor = crearServidorNode(crearManejador({ casos, casosAdmin, identidad, identidadAdmin, config, intentos }));
 
 servidor.listen(config.puerto, () => {
   console.info(`Club de puntos escuchando en :${config.puerto} (datos: ${config.modoDatos}, gestion: ${config.modoGestion})`);

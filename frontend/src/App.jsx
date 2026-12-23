@@ -8,7 +8,7 @@ import { Inicio, FilasMovimientos } from './pantallas/Inicio.jsx';
 import { Premios, CodigoCanje } from './pantallas/Premios.jsx';
 import { Escaner } from './pantallas/Escaner.jsx';
 import { Perfil } from './pantallas/Perfil.jsx';
-import { NOVEDADES, PREMIO_SORTEO } from './nucleo/contenido.js';
+import { NOVEDADES } from './nucleo/contenido.js';
 import { condicionFactura, estadoCodigo, fechaHora, pesos } from './nucleo/formato.js';
 
 const PAGINAS = ['inicio', 'premios'];
@@ -153,15 +153,15 @@ export function App({ club, identidad, modoDev }) {
           <div className="stp" key={t}><i>{i + 1}</i><div><b>{t}</b><span>{d}</span></div></div>)}
       </Hoja>
 
-      <Hoja abierta={hoja?.tipo === 'sorteo'} titulo="Comprar un número de sorteo" subtitulo={`Usás ${premioSorteo.costo} de tus ${saldo} puntos.`} alCerrar={cerrarHoja}>
+      {premioSorteo && <Hoja abierta={hoja?.tipo === 'sorteo'} titulo="Comprar un número de sorteo" subtitulo={`Usás ${premioSorteo.costo} de tus ${saldo} puntos.`} alCerrar={cerrarHoja}>
         <div className="kv" style={{ margin: '8px 0 0' }}>
-          <div><span>Premio</span><b>{PREMIO_SORTEO}</b></div>
+          <div><span>Premio</span><b>{premioSorteo.premio}</b></div>
           <div><span>Sorteo</span><b>{fechaHora(premioSorteo.fecha)}</b></div>
           <div><span>Números que ya tenés</span><b>{premioSorteo.numeros.length}</b></div>
         </div>
         <p className="note">El número se asigna al azar y no se devuelve.</p>
         <div className="foot"><button className="b1" type="button" disabled={ocupado} onClick={comprarNumero}>Confirmar</button><button className="b2" type="button" onClick={cerrarHoja}>Cancelar</button></div>
-      </Hoja>
+      </Hoja>}
 
       <Hoja abierta={hoja?.tipo === 'sorteoListo'} titulo="¡Ya participás!" subtitulo={hoja?.dato ? 'Tu número para el sorteo del ' + fechaHora(hoja.dato.sorteo) + ':' : ''} alCerrar={cerrarHoja}>
         {hoja?.tipo === 'sorteoListo' && <><div className="bignum">N° {hoja.dato.numero}</div><p className="note" style={{ textAlign: 'center' }}>Si ganás, te avisamos por WhatsApp.</p><div className="foot"><button className="b1" type="button" onClick={cerrarHoja}>Listo</button></div></>}

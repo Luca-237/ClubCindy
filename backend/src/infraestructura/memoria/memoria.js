@@ -4,6 +4,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { REGLAS_POR_DEFECTO } from '../../dominio/reglas.js';
+import { proximoSorteo } from '../../dominio/canje.js';
 import { FacturaYaUsada, LimiteDiario, SaldoInsuficiente, NumeroOcupado } from '../../aplicacion/puertos.js';
 
 const PREMIOS_INICIALES = [
@@ -14,7 +15,10 @@ const PREMIOS_INICIALES = [
 
 const copia = o => (o == null ? o : structuredClone(o));
 
-export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES } = {}) {
+// Un sorteo de ejemplo a fin de mes, para desarrollo y pruebas.
+const sorteosIniciales = () => [{ fecha: proximoSorteo(new Date()), premio: 'Valija de cabina (ejemplo)', descripcion: '' }];
+
+export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES, sorteos = sorteosIniciales() } = {}) {
   const db = {
     claves: new Map(), // clienteId -> hash de la contraseña (fuera del objeto cliente)
     clientes: new Map(),        // id -> cliente
@@ -24,7 +28,11 @@ export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES } = {}) 
     numeros: [],                // { clienteId, sorteo, numero, puntos, creadoEn }
     intentos: [],
     reglas: { ...REGLAS_POR_DEFECTO, ...reglas },
-    premios: premios.map(p => ({ ...p }))
+    premios: premios.map(p => ({ ...p })),
+    sorteos: sorteos.map((s, i) => ({ id: i + 1, estado: 'programado', numeroGanador: null, ganadorId: null, ganadorNombre: null,
+      sorteadoEn: null, sorteadoPor: null, descripcion: '', ...s, fecha: new Date(s.fecha) })),
+    admins: new Map(),          // id -> { id, usuario, nombre, claveHash, activo, claveTemporal, creadoEn, ultimoIngreso }
+    acciones: []                // { id, adminId, accion, clienteId, detalle, creadoEn }
   };
   let sec = 0;
   const mover = (clienteId, tipo, detalle, puntos, ahora) => {
@@ -131,8 +139,98 @@ export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES } = {}) 
     }
   };
 
+  const vendidos = s => db.numeros.filter(n => n.sorteo.getTime() === s.fecha.getTime());
+  const conVendidos = s => s && { ...copia(s), numerosVendidos: vendidos(s).length };
+  const sorteosApi = {
+    async proximo(ahora) {
+      const s = db.sorteos.filter(x => x.estado === 'programado' && x.fecha > ahora).sort((a, b) => a.fecha - b.fecha)[0];
+      return conVendidos(s ?? null);
+    },
+    async listar() { return [...db.sorteos].sort((a, b) => b.fecha - a.fecha).map(conVendidos); },
+    async porId(id) { return conVendidos(db.sorteos.find(s => s.id === Number(id)) ?? null); },
+    async crear(d) {
+      const s = { id: Math.max(0, ...db.sorteos.map(x => x.id)) + 1, estado: 'programado', numeroGanador: null, ganadorId: null,
+        ganadorNombre: null, sorteadoEn: null, sorteadoPor: null, ...copia(d), fecha: new Date(d.fecha) };
+      db.sorteos.push(s);
+      return conVendidos(s);
+    },
+    async actualizar(id, cambios) {
+      const s = db.sorteos.find(x => x.id === Number(id));
+      Object.assign(s, copia(cambios), cambios.fecha ? { fecha: new Date(cambios.fecha) } : {});
+      return conVendidos(s);
+    },
+    async cancelar({ id, ahora }) {
+      const s = db.sorteos.find(x => x.id === Number(id));
+      if (!s || s.estado !== 'programado') return { devueltos: 0 };
+      s.estado = 'cancelado';
+      let devueltos = 0;
+      for (const n of vendidos(s)) {
+        if (!cliente(n.clienteId)) continue;
+        mover(n.clienteId, 'sorteo', `Sorteo cancelado: devolución del N° ${n.numero}`, n.puntos, ahora);
+        devueltos += n.puntos;
+      }
+      return { devueltos };
+    },
+    async sortear({ id, azar, adminId, ahora }) {
+      const s = db.sorteos.find(x => x.id === Number(id));
+      if (!s || s.estado !== 'programado') return null;
+      const lista = vendidos(s).filter(n => cliente(n.clienteId));
+      const g = lista.length ? lista[Math.min(lista.length - 1, Math.floor(azar * lista.length))] : null;
+      Object.assign(s, { estado: 'sorteado', numeroGanador: g?.numero ?? null, ganadorId: g?.clienteId ?? null,
+        ganadorNombre: g ? [cliente(g.clienteId).nombre, cliente(g.clienteId).apellido].filter(Boolean).join(' ') : null,
+        sorteadoEn: new Date(ahora), sorteadoPor: db.admins.get(adminId)?.nombre ?? null });
+      return conVendidos(s);
+    }
+  };
+
+  const resumenCliente = c => ({ id: c.id, nombre: c.nombre, apellido: c.apellido, dni: c.dni, celular: c.celular, email: c.email, saldo: c.saldo });
+  const adminApi = {
+    async adminPorUsuario(usuario) { return copia([...db.admins.values()].find(a => a.usuario === usuario) ?? null); },
+    async adminPorId(id) { const a = db.admins.get(id); return a ? copia(a) : null; },
+    async listarAdmins() { return copia([...db.admins.values()].sort((a, b) => a.usuario.localeCompare(b.usuario))); },
+    async crearAdmin({ id, usuario, nombre, claveHash, ahora }) {
+      const a = { id, usuario, nombre, claveHash, activo: true, claveTemporal: true, creadoEn: new Date(ahora), ultimoIngreso: null };
+      db.admins.set(id, a);
+      return copia(a);
+    },
+    async actualizarAdmin(id, cambios) { Object.assign(db.admins.get(id), copia(cambios)); return copia(db.admins.get(id)); },
+    async buscarClientes(texto, limite) {
+      const llano = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const q = llano(texto), digitos = texto.replace(/\D/g, '');
+      return [...db.clientes.values()]
+        .filter(c => !q || [c.nombre, c.apellido, c.email].some(v => v && llano(v).includes(q)) || (digitos && (c.dni.includes(digitos) || c.celular.includes(digitos))))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre)).slice(0, limite).map(resumenCliente);
+    },
+    async ajustarPuntos({ clienteId, puntos, detalle, ahora }) {
+      mover(clienteId, 'ajuste', detalle, puntos, ahora);
+      return cliente(clienteId).saldo;
+    },
+    async listarCodigos({ estado, texto, limite }) {
+      return [...db.codigos.values()]
+        .filter(o => (!estado || o.estado === estado) && (!texto || o.codigo.includes(texto)))
+        .sort((a, b) => b.creadoEn - a.creadoEn).slice(0, limite)
+        .map(o => ({ ...copia(o), clienteNombre: cliente(o.clienteId)?.nombre ?? null, clienteDni: cliente(o.clienteId)?.dni ?? null }));
+    },
+    async listarPremios() { return copia([...db.premios].sort((a, b) => a.orden - b.orden)); },
+    async crearPremio(p) { db.premios.push(copia(p)); return copia(p); },
+    async actualizarPremio(id, cambios) {
+      const p = db.premios.find(x => x.id === id);
+      if (!p) return null;
+      Object.assign(p, copia(cambios));
+      return copia(p);
+    },
+    async guardarReglas(cambios) { Object.assign(db.reglas, copia(cambios)); },
+    async registrarAccion({ adminId, accion, clienteId, detalle, ahora }) {
+      db.acciones.push({ id: db.acciones.length + 1, adminId, accion, clienteId, detalle: copia(detalle), creadoEn: new Date(ahora) });
+    },
+    async listarAcciones(limite) {
+      return [...db.acciones].reverse().slice(0, limite).map(x => ({ ...copia(x), adminNombre: db.admins.get(x.adminId)?.nombre ?? null,
+        clienteNombre: x.clienteId ? cliente(x.clienteId)?.nombre ?? null : null }));
+    }
+  };
+
   return {
-    clientes, cuentas, consultas,
+    clientes, cuentas, consultas, sorteos: sorteosApi, admin: adminApi,
     premios: {
       async listar() { return copia(db.premios.filter(p => p.activo).sort((a, b) => a.orden - b.orden)); },
       async porId(id) { return copia(db.premios.find(p => p.id === id) ?? null); }

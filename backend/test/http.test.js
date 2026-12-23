@@ -7,14 +7,16 @@ import { crearServidorNode } from '../src/http/nodo.js';
 import { armarQrArca } from '../src/dominio/factura-qr.js';
 import { facturasDeEjemplo } from '../src/infraestructura/gestion/gestion-demo.js';
 
-let servidor, url;
+let servidor, url, datos;
 const config = leerConfig({ MODO_DATOS: 'memoria', MODO_GESTION: 'demo', CAJA_TOKEN: 'caja-secreta-de-prueba-123456', GESTION_TOKEN: 'gestion-secreta-de-prueba-1234' });
 const errores = [];
 
 before(async () => {
-  const { casos, identidad, intentos } = armar(config);
+  const piezas = armar(config);
+  datos = piezas.datos;
+  const { casos, casosAdmin, identidad, identidadAdmin, intentos } = piezas;
   const registro = { error: (...a) => errores.push(a), info() {} };
-  servidor = crearServidorNode(crearManejador({ casos, identidad, config, intentos, registro }), { registro });
+  servidor = crearServidorNode(crearManejador({ casos, casosAdmin, identidad, identidadAdmin, config, intentos, registro }), { registro });
   await new Promise(r => servidor.listen(0, r));
   url = `http://127.0.0.1:${servidor.address().port}/api`;
 });
@@ -94,4 +96,24 @@ test('CORS: solo para los origenes permitidos, y la ruta funciona con prefijo (c
   assert.equal(otro.headers.get('access-control-allow-origin'), null);
   const conPrefijo = await fetch(url.replace(/\/api$/, '/club/api') + '/salud');
   assert.equal(conPrefijo.status, 200);
+});
+
+test('panel: token propio, el de cliente no sirve y limite de intentos', async () => {
+  const { hashear } = (await import('../src/infraestructura/credenciales.js')).crearCredenciales();
+  await datos.admin.crearAdmin({ id: '00000000-0000-4000-8000-000000000001', usuario: 'prueba.admin', nombre: 'Prueba', claveHash: await hashear('clave-de-panel-1'), ahora: new Date() });
+  const reg = await pedir('POST', '/clientes', { cuerpo: { nombre: 'Dora', dni: '30111222', celular: '351 555-0999', contrasena: 'clave1234', aceptaTerminos: true } });
+  assert.equal((await pedir('GET', '/admin/clientes', { token: reg.datos.token })).estado, 401);
+
+  const ses = await pedir('POST', '/admin/sesiones', { cuerpo: { usuario: 'Prueba.Admin', contrasena: 'clave-de-panel-1' } });
+  assert.equal(ses.estado, 200);
+  const tk = ses.datos.token;
+  assert.equal((await pedir('GET', '/yo', { token: tk })).estado, 401); // y al reves tampoco
+  const b = await pedir('GET', '/admin/clientes?q=dora', { token: tk });
+  assert.deepEqual(b.datos.map(c => c.nombre), ['Dora']);
+  const aj = await pedir('POST', `/admin/clientes/${b.datos[0].id}/ajustes`, { token: tk, cuerpo: { puntos: 25, motivo: 'Bienvenida' } });
+  assert.deepEqual(aj.datos, { saldo: 25 });
+  assert.equal(JSON.stringify((await pedir('GET', '/admin/admins', { token: tk })).datos).includes('scrypt'), false);
+
+  for (let i = 0; i < 5; i++) assert.equal((await pedir('POST', '/admin/sesiones', { cuerpo: { usuario: 'prueba.admin', contrasena: 'mala' } })).estado, 401);
+  assert.equal((await pedir('POST', '/admin/sesiones', { cuerpo: { usuario: 'prueba.admin', contrasena: 'clave-de-panel-1' } })).estado, 429);
 });

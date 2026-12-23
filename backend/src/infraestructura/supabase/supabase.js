@@ -17,6 +17,19 @@ const aCodigo = f => f && ({
   puntos: f.puntos, estado: f.estado, creadoEn: new Date(f.creado_en), venceEn: new Date(f.vence_en),
   usadoEn: f.usado_en ? new Date(f.usado_en) : null, clienteNombre: f.cliente_nombre ?? f.clientes?.nombre ?? null
 });
+const aSorteo = (f, vendidos = 0) => f && ({
+  id: Number(f.id), fecha: new Date(f.fecha), premio: f.premio, descripcion: f.descripcion ?? '', estado: f.estado,
+  numeroGanador: f.numero_ganador ?? null, ganadorId: f.ganador_id ?? null, ganadorNombre: f.ganador_nombre ?? null,
+  sorteadoEn: f.sorteado_en ? new Date(f.sorteado_en) : null, sorteadoPor: f.admins?.nombre ?? null, numerosVendidos: vendidos
+});
+const aAdmin = f => f && ({
+  id: f.id, usuario: f.usuario, nombre: f.nombre, claveHash: f.clave_hash, activo: f.activo, claveTemporal: f.clave_temporal,
+  creadoEn: new Date(f.creado_en), ultimoIngreso: f.ultimo_ingreso ? new Date(f.ultimo_ingreso) : null
+});
+const CAMPOS_ADMIN = { nombre: 'nombre', claveHash: 'clave_hash', activo: 'activo', claveTemporal: 'clave_temporal', ultimoIngreso: 'ultimo_ingreso' };
+const CAMPOS_REGLAS = { pesosPorPunto: 'pesos_por_punto', diasParaEscanear: 'dias_para_escanear', fechaDesde: 'fecha_desde', facturasPorDia: 'facturas_por_dia',
+  minutosCodigo: 'minutos_codigo', puntosPorNumeroSorteo: 'puntos_por_numero_sorteo', puntosDeVenta: 'puntos_de_venta' };
+const aPremio = f => f && ({ id: f.id, nombre: f.nombre, descripcion: f.descripcion, puntos: f.puntos, activo: f.activo, orden: f.orden });
 const aMovimiento = f => ({ id: f.id, tipo: f.tipo, detalle: f.detalle, puntos: f.puntos, creadoEn: new Date(f.creado_en) });
 
 /** Ejecuta una consulta y convierte cualquier error de red o de la base en ErrorInfraestructura. */
@@ -112,8 +125,95 @@ export function crearSupabase(sb) {
     }
   };
 
+  // Cantidad de numeros vendidos por fecha de sorteo.
+  async function vendidosPor(fechas) {
+    if (!fechas.length) return new Map();
+    const filas = await q('numeros_sorteo', sb.from('numeros_sorteo').select('sorteo').in('sorteo', fechas.map(iso)));
+    const m = new Map();
+    for (const f of filas) { const k = new Date(f.sorteo).getTime(); m.set(k, (m.get(k) ?? 0) + 1); }
+    return m;
+  }
+  const SEL_SORTEO = '*, admins(nombre)';
+  const conVendidos = async filas => {
+    const m = await vendidosPor(filas.map(f => f.fecha));
+    return filas.map(f => aSorteo(f, m.get(new Date(f.fecha).getTime()) ?? 0));
+  };
+
+  const sorteos = {
+    async proximo(ahora) {
+      const f = await q('sorteos', sb.from('sorteos').select(SEL_SORTEO).eq('estado', 'programado').gt('fecha', iso(ahora)).order('fecha').limit(1).maybeSingle());
+      return f ? (await conVendidos([f]))[0] : null;
+    },
+    async listar() { return conVendidos(await q('sorteos', sb.from('sorteos').select(SEL_SORTEO).order('fecha', { ascending: false }).limit(100))); },
+    async porId(id) {
+      const f = await q('sorteos', sb.from('sorteos').select(SEL_SORTEO).eq('id', id).maybeSingle());
+      return f ? (await conVendidos([f]))[0] : null;
+    },
+    async crear(d) {
+      const f = await q('sorteos', sb.from('sorteos').insert({ fecha: iso(d.fecha), premio: d.premio, descripcion: d.descripcion ?? '' }).select(SEL_SORTEO).single());
+      return aSorteo(f, 0);
+    },
+    async actualizar(id, c) {
+      const fila = {};
+      if (c.fecha) fila.fecha = iso(c.fecha);
+      if ('premio' in c) fila.premio = c.premio;
+      if ('descripcion' in c) fila.descripcion = c.descripcion;
+      const f = await q('sorteos', sb.from('sorteos').update(fila).eq('id', id).select(SEL_SORTEO).single());
+      return (await conVendidos([f]))[0];
+    },
+    async cancelar({ id, ahora }) { return { devueltos: await rpc(sb, 'cancelar_sorteo', { p_sorteo: id, p_ahora: iso(ahora) }) }; },
+    async sortear({ id, azar, adminId, ahora }) {
+      const r = await rpc(sb, 'sortear', { p_sorteo: id, p_azar: azar, p_admin: adminId, p_ahora: iso(ahora) });
+      return r ? sorteos.porId(id) : null;
+    }
+  };
+
+  const aResumen = f => ({ id: f.id, nombre: f.nombre, apellido: f.apellido, dni: f.dni, celular: f.celular, email: f.email, saldo: f.saldo });
+  const admin = {
+    async adminPorUsuario(usuario) { return aAdmin(await q('admins', sb.from('admins').select('*').eq('usuario', usuario).maybeSingle())); },
+    async adminPorId(id) {
+      if (!/^[0-9a-f-]{36}$/i.test(String(id))) return null;
+      return aAdmin(await q('admins', sb.from('admins').select('*').eq('id', id).maybeSingle()));
+    },
+    async listarAdmins() { return (await q('admins', sb.from('admins').select('*').order('usuario'))).map(aAdmin); },
+    async crearAdmin({ id, usuario, nombre, claveHash, ahora }) {
+      return aAdmin(await q('admins', sb.from('admins').insert({ id, usuario, nombre, clave_hash: claveHash, creado_en: iso(ahora) }).select('*').single()));
+    },
+    async actualizarAdmin(id, cambios) {
+      const fila = {};
+      for (const [k, v] of Object.entries(cambios)) if (CAMPOS_ADMIN[k]) fila[CAMPOS_ADMIN[k]] = v instanceof Date ? iso(v) : v;
+      return aAdmin(await q('admins', sb.from('admins').update(fila).eq('id', id).select('*').single()));
+    },
+    async buscarClientes(texto, limite) { return (await rpc(sb, 'buscar_clientes', { p_texto: texto, p_limite: limite })).map(aResumen); },
+    ajustarPuntos: ({ clienteId, puntos, detalle, referencia, ahora }) => rpc(sb, 'ajustar_puntos', {
+      p_cliente: clienteId, p_puntos: puntos, p_detalle: detalle, p_referencia: referencia, p_ahora: iso(ahora)
+    }),
+    async listarCodigos({ estado, texto, limite }) {
+      let c = sb.from('codigos_canje').select('*, clientes(nombre, dni)').order('creado_en', { ascending: false }).limit(limite);
+      if (estado) c = c.eq('estado', estado);
+      if (texto) c = c.like('codigo', `%${texto}%`);
+      return (await q('codigos_canje', c)).map(f => ({ ...aCodigo(f), clienteDni: f.clientes?.dni ?? null }));
+    },
+    async listarPremios() { return (await q('premios', sb.from('premios').select('*').order('orden'))).map(aPremio); },
+    async crearPremio(p) { return aPremio(await q('premios', sb.from('premios').insert(p).select('*').single())); },
+    async actualizarPremio(id, cambios) { return aPremio(await q('premios', sb.from('premios').update(cambios).eq('id', id).select('*').maybeSingle())); },
+    async guardarReglas(cambios, ahora) {
+      const fila = { actualizado_en: iso(ahora ?? new Date()) };
+      for (const [k, v] of Object.entries(cambios)) if (CAMPOS_REGLAS[k]) fila[CAMPOS_REGLAS[k]] = v;
+      await q('reglas', sb.from('reglas').update(fila).eq('id', 1));
+    },
+    async registrarAccion({ adminId, accion, clienteId, detalle, ahora }) {
+      await q('acciones_admin', sb.from('acciones_admin').insert({ admin_id: adminId, accion, cliente_id: clienteId, detalle, creado_en: iso(ahora) }));
+    },
+    async listarAcciones(limite) {
+      return (await q('acciones_admin', sb.from('acciones_admin').select('*, admins(nombre), clientes(nombre)').order('id', { ascending: false }).limit(limite)))
+        .map(f => ({ id: f.id, adminId: f.admin_id, accion: f.accion, clienteId: f.cliente_id, detalle: f.detalle, creadoEn: new Date(f.creado_en),
+          adminNombre: f.admins?.nombre ?? null, clienteNombre: f.clientes?.nombre ?? null }));
+    }
+  };
+
   return {
-    clientes, cuentas, consultas,
+    clientes, cuentas, consultas, sorteos, admin,
     premios: {
       async listar() { return q('premios', sb.from('premios').select('*').eq('activo', true).order('orden')); },
       async porId(id) { return q('premios', sb.from('premios').select('*').eq('id', id).maybeSingle()); }
