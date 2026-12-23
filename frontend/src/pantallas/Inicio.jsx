@@ -3,6 +3,7 @@ import { Icono, Accion, CuentaRegresiva } from '../componentes/basicos.jsx';
 import { condicionFactura, fechaCorta, fechaHora, iconoMovimiento, pesos } from '../nucleo/formato.js';
 import { NOVEDADES } from '../nucleo/contenido.js';
 import { Vitrina } from '../componentes/Vitrina.jsx';
+import { TarjetaAvisos } from '../componentes/Avisos.jsx';
 
 export function FilasMovimientos({ movimientos }) {
   if (!movimientos.length) return <p className="note" style={{ padding: '0 16px 16px' }}>Todavía no hay movimientos.</p>;
@@ -30,7 +31,8 @@ function Novedades() {
   </div>;
 }
 
-export function Inicio({ r, ir, abrirHoja, abrirPerfil, tema, escritorio = false }) {
+export function Inicio({ r, ir, abrirHoja, abrirPerfil, abrirAvisos, avisos, tema, escritorio = false }) {
+  const sinLeer = r.notificacionesSinLeer ?? 0;
   const { cliente, saldo, proximoPremio: nx, sorteo } = r;
   const pc = nx ? Math.max(0, Math.min(100, saldo / nx.puntos * 100)) : 0;
   const msg = saldo < 0 ? 'Saldo negativo por una devolución. Se compensa con tus próximas compras.'
@@ -44,7 +46,9 @@ export function Inicio({ r, ir, abrirHoja, abrirPerfil, tema, escritorio = false
         : <button className="av" type="button" onClick={abrirPerfil} aria-label="Perfil y configuración">{(cliente.nombre[0] || '?').toUpperCase()}</button>}
       <span className="hi"><span className="hl">Club Cindy</span><small>Hola, {cliente.nombre}</small></span>
       <button className="icb" type="button" onClick={tema.alternar} aria-label={tema.oscuro ? 'Pasar a tema claro' : 'Pasar a tema oscuro'}><Icono n={tema.oscuro ? 'sun' : 'moon'} /></button>
-      <button className="icb" type="button" onClick={() => abrirHoja('novedades')} aria-label="Novedades"><Icono n="bell" /></button>
+      <button className="icb campana" type="button" onClick={abrirAvisos} aria-label={sinLeer ? `Avisos, ${sinLeer} sin leer` : 'Avisos'}>
+        <Icono n="bell" />{sinLeer > 0 && <i className="badge" aria-hidden="true">{sinLeer > 9 ? '9+' : sinLeer}</i>}
+      </button>
       {escritorio && <button className="icb engr" type="button" onClick={abrirPerfil} aria-label="Configuración"><Icono n="settings" /></button>}
     </div></div>
     <div className="ini">
@@ -58,6 +62,7 @@ export function Inicio({ r, ir, abrirHoja, abrirPerfil, tema, escritorio = false
       <Accion icono="ticket" texto="Mis códigos" onClick={() => abrirHoja('codigos')} />
       <Accion icono="help" texto="Cómo funciona" onClick={() => abrirHoja('como')} />
     </div>
+    <TarjetaAvisos avisos={avisos} />
     <Novedades />
     {sorteo ? <div className="c rf">
       <div className="rfh"><span className="ci"><Icono n="ticket" /></span><div className="tx"><b>Próximo sorteo</b><small>Premio: {sorteo.premio}</small></div></div>

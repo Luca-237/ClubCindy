@@ -8,6 +8,7 @@ import { Premios } from './Premios.jsx';
 import { Sorteos } from './Sorteos.jsx';
 import { Reglas } from './Reglas.jsx';
 import { Administradores, Historial } from './Equipo.jsx';
+import { Notificaciones } from './Notificaciones.jsx';
 import './admin.css';
 
 const SECCIONES = [
@@ -15,6 +16,7 @@ const SECCIONES = [
   ['codigos', 'Códigos de canje', 'ticket'],
   ['premios', 'Premios', 'rewards'],
   ['sorteos', 'Sorteos', 'trophy'],
+  ['notificaciones', 'Notificaciones', 'bell'],
   ['reglas', 'Reglas', 'sliders'],
   ['admins', 'Administradores', 'shield'],
   ['historial', 'Historial', 'clock']
@@ -70,6 +72,7 @@ export default function Admin({ base }) {
         {seccion === 'codigos' && <Codigos api={api} />}
         {seccion === 'premios' && <Premios api={api} />}
         {seccion === 'sorteos' && <Sorteos api={api} costoNumero={reglas?.puntosPorNumeroSorteo} />}
+        {seccion === 'notificaciones' && <Notificaciones api={api} />}
         {seccion === 'reglas' && <Reglas api={api} alCambiar={setReglas} />}
         {seccion === 'admins' && <Administradores api={api} yo={yo} />}
         {seccion === 'historial' && <Historial api={api} />}

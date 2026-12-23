@@ -14,6 +14,7 @@ import { crearGestionDemo } from './infraestructura/gestion/gestion-demo.js';
 import { crearGestionQr } from './infraestructura/gestion/gestion-qr.js';
 import { crearGestionPendiente } from './infraestructura/gestion/gestion-pendiente.js';
 import { relojSistema, azarSeguro } from './infraestructura/sistema.js';
+import { crearWebPush } from './infraestructura/push/web-push.js';
 
 export function armar(config, extras = {}) {
   const sb = config.modoDatos === 'supabase'
@@ -42,6 +43,8 @@ export function armar(config, extras = {}) {
   const puertos = {
     clientes: datos.clientes, cuentas: datos.cuentas, consultas: datos.consultas, premios: datos.premios,
     reglas: datos.reglas, sorteos: datos.sorteos, admin: datos.admin, auditoria: datos.auditoria, gestion,
+    notificaciones: datos.notificaciones, suscripciones: datos.suscripciones,
+    push: extras.push ?? crearWebPush({ publica: config.vapidPublica, privada: config.vapidPrivada, contacto: config.vapidContacto, reloj }),
     credenciales,
     reloj, azar: extras.azar ?? azarSeguro
   };

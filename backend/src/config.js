@@ -21,7 +21,12 @@ export function leerConfig(env = process.env) {
     gestionToken: env.GESTION_TOKEN ?? '',
     origenesPermitidos: lista(env.ORIGENES_PERMITIDOS ?? 'http://localhost:5195'),
     // Clave del administrador de prueba "admin" (solo con MODO_DATOS=memoria, nunca en produccion).
-    adminLocalClave: env.ADMIN_LOCAL_CLAVE || 'admin-local-1234'
+    adminLocalClave: env.ADMIN_LOCAL_CLAVE || 'admin-local-1234',
+    // Avisos al celular (Web Push). Sin estas claves la app funciona igual, pero las notificaciones
+    // solo quedan en la bandeja. Se generan con deploy\subir-funcion.ps1 -ClavesPush.
+    vapidPublica: env.VAPID_PUBLICA ?? '',
+    vapidPrivada: env.VAPID_PRIVADA ?? '',
+    vapidContacto: env.VAPID_CONTACTO || 'https://clubcindy.bagsstore.com.ar'
   };
 
   const errores = [];
@@ -39,6 +44,7 @@ export function leerConfig(env = process.env) {
     if (c.cajaToken.length < 24) errores.push('CAJA_TOKEN debe tener al menos 24 caracteres');
     if (c.gestionToken.length < 24) errores.push('GESTION_TOKEN debe tener al menos 24 caracteres');
   }
+  if (Boolean(c.vapidPublica) !== Boolean(c.vapidPrivada)) errores.push('VAPID_PUBLICA y VAPID_PRIVADA van juntas (o ninguna)');
   if (!Number.isInteger(c.puerto) || c.puerto <= 0) errores.push('PUERTO invalido');
   if (errores.length) throw new Error('Configuracion invalida:\n- ' + errores.join('\n- '));
   return Object.freeze(c);

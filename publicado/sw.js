@@ -42,3 +42,32 @@ self.addEventListener('fetch', e => {
     })());
   }
 });
+
+// ---- Avisos (Web Push) ----
+// Llega cifrado desde el servidor del club; el navegador lo descifra y lo entrega aca.
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data?.json() ?? {}; } catch { d = { cuerpo: e.data?.text() }; }
+  e.waitUntil((async () => {
+    await self.registration.showNotification(d.titulo || 'Club Cindy', {
+      body: d.cuerpo || '',
+      icon: '/iconos/icono-192.png',
+      tag: d.id ? 'club-' + d.id : undefined,
+      lang: 'es-AR',
+      data: { url: '/?avisos=1' }
+    });
+    // si la app esta abierta, que actualice el contador de la campanita
+    for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ tipo: 'aviso-nuevo' });
+  })());
+});
+
+// Tocar la notificacion abre la app (o la trae al frente) en la bandeja de avisos.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const abiertas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const app = abiertas.find(c => new URL(c.url).origin === self.location.origin && !new URL(c.url).pathname.startsWith('/admin'));
+    if (app) { await app.focus(); app.postMessage({ tipo: 'abrir-avisos' }); return; }
+    await self.clients.openWindow(e.notification.data?.url || '/');
+  })());
+});

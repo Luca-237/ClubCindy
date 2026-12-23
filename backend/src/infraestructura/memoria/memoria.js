@@ -32,7 +32,9 @@ export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES, sorteos
     sorteos: sorteos.map((s, i) => ({ id: i + 1, estado: 'programado', numeroGanador: null, ganadorId: null, ganadorNombre: null,
       sorteadoEn: null, sorteadoPor: null, descripcion: '', ...s, fecha: new Date(s.fecha) })),
     admins: new Map(),          // id -> { id, usuario, nombre, claveHash, activo, claveTemporal, creadoEn, ultimoIngreso }
-    acciones: []                // { id, adminId, accion, clienteId, detalle, creadoEn }
+    acciones: [],               // { id, adminId, accion, clienteId, detalle, creadoEn }
+    notificaciones: [],         // { id, titulo, cuerpo, tipo, clienteId, adminId, enviados, fallidos, creadoEn }
+    suscripciones: new Map()    // endpoint -> { endpoint, clienteId, p256dh, auth, creadoEn }
   };
   let sec = 0;
   const mover = (clienteId, tipo, detalle, puntos, ahora) => {
@@ -48,7 +50,7 @@ export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES, sorteos
     async porCelular(celular) { return copia([...db.clientes.values()].find(c => c.celular === celular) ?? null); },
     async crear(d) {
       const c = { id: randomUUID(), authId: d.authId, nombre: d.nombre, apellido: null, celular: d.celular, email: null,
-        dni: d.dni, nacimiento: null, avisos: { ...d.avisos }, saldo: 0, aceptaTerminosEn: d.aceptaTerminosEn };
+        dni: d.dni, nacimiento: null, avisos: { ...d.avisos }, saldo: 0, aceptaTerminosEn: d.aceptaTerminosEn, notifVistasEn: null };
       db.clientes.set(c.id, c);
       if (d.claveHash) db.claves.set(c.id, d.claveHash);
       return copia(c);
@@ -62,6 +64,8 @@ export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES, sorteos
       db.movimientos = db.movimientos.filter(m => m.clienteId !== id);
       db.numeros = db.numeros.filter(n => n.clienteId !== id);
       for (const [k, o] of db.codigos) if (o.clienteId === id) db.codigos.delete(k);
+      for (const [k, x] of db.suscripciones) if (x.clienteId === id) db.suscripciones.delete(k);
+      db.notificaciones = db.notificaciones.filter(n => n.clienteId !== id);
       // las facturas usadas se conservan (sin cliente) para que no se puedan volver a usar
       for (const f of db.facturas.values()) if (f.clienteId === id) f.clienteId = null;
     }
@@ -229,8 +233,39 @@ export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES, sorteos
     }
   };
 
+  const notificaciones = {
+    async crear(d) {
+      const n = { id: db.notificaciones.length + 1, enviados: 0, fallidos: 0, ...copia(d), creadoEn: new Date(d.ahora) };
+      delete n.ahora;
+      db.notificaciones.push(n);
+      return copia(n);
+    },
+    async registrarEnvio(id, { enviados, fallidos }) { Object.assign(db.notificaciones.find(n => n.id === id), { enviados, fallidos }); },
+    async listar(limite) {
+      return [...db.notificaciones].reverse().slice(0, limite).map(n => ({ ...copia(n), adminNombre: db.admins.get(n.adminId)?.nombre ?? null,
+        clienteNombre: n.clienteId ? cliente(n.clienteId)?.nombre ?? null : null }));
+    },
+    async deCliente({ clienteId, desde, limite }) {
+      return db.notificaciones.filter(n => n.clienteId === clienteId || (n.clienteId === null && n.creadoEn >= desde))
+        .sort((a, b) => b.creadoEn - a.creadoEn || b.id - a.id).slice(0, limite)
+        .map(({ id, titulo, cuerpo, tipo, creadoEn }) => ({ id, titulo, cuerpo, tipo, creadoEn: new Date(creadoEn) }));
+    },
+    async contarClientes() { return db.clientes.size; }
+  };
+
+  const suscripciones = {
+    async guardar({ clienteId, endpoint, p256dh, auth, ahora }) { db.suscripciones.set(endpoint, { endpoint, clienteId, p256dh, auth, creadoEn: new Date(ahora) }); },
+    async borrar({ clienteId, endpoint }) { if (db.suscripciones.get(endpoint)?.clienteId === clienteId) db.suscripciones.delete(endpoint); },
+    async borrarVencidas(endpoints) { for (const e of endpoints) db.suscripciones.delete(e); },
+    async paraEnvio({ clienteId, tipo }) {
+      return [...db.suscripciones.values()]
+        .filter(x => (!clienteId || x.clienteId === clienteId) && (tipo === 'general' || cliente(x.clienteId)?.avisos?.[tipo] === true))
+        .map(({ endpoint, p256dh, auth }) => ({ endpoint, p256dh, auth }));
+    }
+  };
+
   return {
-    clientes, cuentas, consultas, sorteos: sorteosApi, admin: adminApi,
+    clientes, cuentas, consultas, sorteos: sorteosApi, admin: adminApi, notificaciones, suscripciones,
     premios: {
       async listar() { return copia(db.premios.filter(p => p.activo).sort((a, b) => a.orden - b.orden)); },
       async porId(id) { return copia(db.premios.find(p => p.id === id) ?? null); }

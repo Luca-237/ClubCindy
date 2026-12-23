@@ -15,6 +15,7 @@
  * @property {string|null} nacimiento
  * @property {{puntos:boolean, sorteos:boolean, codigos:boolean, promociones:boolean}} avisos
  * @property {number} saldo
+ * @property {Date|null} notifVistasEn  hasta cuando vio la bandeja de notificaciones
  */
 
 export const PUERTOS = Object.freeze({
@@ -51,6 +52,22 @@ export const PUERTOS = Object.freeze({
   /** Datos del panel de administracion (administradores, busquedas, ajustes e historial). */
   admin: ['adminPorUsuario', 'adminPorId', 'listarAdmins', 'crearAdmin', 'actualizarAdmin', 'buscarClientes', 'ajustarPuntos',
     'listarCodigos', 'listarPremios', 'crearPremio', 'actualizarPremio', 'guardarReglas', 'registrarAccion', 'listarAcciones'],
+
+  /**
+   * Notificaciones del panel a los clientes (bandeja de la app). clienteId null = para todos.
+   * - deCliente({clienteId, desde, limite}): las suyas y las generales creadas desde `desde`, mas nuevas primero.
+   */
+  notificaciones: ['crear', 'registrarEnvio', 'listar', 'deCliente', 'contarClientes'],
+
+  /**
+   * Celulares con los avisos activados (Web Push). Un celular (endpoint) es de un solo cliente:
+   * si otro inicia sesion en el mismo celular, pasa a ser de ese.
+   * - paraEnvio({clienteId, tipo}): suscripciones a las que les corresponde ese tipo segun los avisos del cliente.
+   */
+  suscripciones: ['guardar', 'borrar', 'borrarVencidas', 'paraEnvio'],
+
+  /** Servicio de Web Push: enviar(suscripcion, datos) nunca lanza; devuelve {ok, vencida}. */
+  push: ['clavePublica', 'enviar'],
 
   /** Sistema de gestion (Manager hoy, Odoo despues): fuente de verdad de las facturas. */
   gestion: ['buscarComprobante'],

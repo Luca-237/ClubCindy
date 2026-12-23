@@ -8,6 +8,7 @@ import { crearReglas, participaPuntoDeVenta } from '../dominio/reglas.js';
 import { validarFactura, mensajeCliente } from '../dominio/validacion-factura.js';
 import { generarCodigoCanje, normalizarCodigo, esCodigoValido, vencimientoCodigo, generarNumeroSorteo, proximoPremio } from '../dominio/canje.js';
 import { validarRegistro, validarPerfil, validarAvisos, validarContrasena, normalizarDni, AVISOS_POR_DEFECTO } from '../dominio/perfil.js';
+import { validarSuscripcion } from '../dominio/notificaciones.js';
 import { FacturaYaUsada, LimiteDiario, SaldoInsuficiente, NumeroOcupado } from './puertos.js';
 
 const noRegistrado = () => new ErrorDominio(CODIGOS.NO_REGISTRADO, 'Todavía no estás registrado en el club.');
@@ -16,7 +17,7 @@ const saldoInsuficiente = () => new ErrorDominio(CODIGOS.SALDO_INSUFICIENTE, 'No
 /**
  * @param {object} p  adaptadores de cada puerto (ver puertos.js)
  */
-export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas, sorteos, gestion, auditoria, credenciales, reloj, azar }) {
+export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas, sorteos, notificaciones, suscripciones, push, gestion, auditoria, credenciales, reloj, azar }) {
   const leerReglas = async () => crearReglas(await reglas.obtener());
   const azarFn = () => azar.siguiente();
 
@@ -24,6 +25,13 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
     const c = await clientes.porAuthId(authId);
     if (!c) throw noRegistrado();
     return c;
+  }
+
+  // Bandeja: las notificaciones propias y las generales mandadas desde que se sumo al club.
+  async function bandeja(c, limite = 30) {
+    const lista = await notificaciones.deCliente({ clienteId: c.id, desde: c.aceptaTerminosEn, limite });
+    const vistas = c.notifVistasEn ? new Date(c.notifVistasEn).getTime() : 0;
+    return lista.map(n => ({ ...n, leida: new Date(n.creadoEn).getTime() <= vistas }));
   }
 
   return {
@@ -72,9 +80,9 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
     async resumen(authId) {
       const c = await clienteDe(authId);
       const sorteo = await sorteos.proximo(reloj.ahora());
-      const [r, movs, codigos, numeros, lista] = await Promise.all([
+      const [r, movs, codigos, numeros, lista, avisos] = await Promise.all([
         leerReglas(), consultas.movimientos(c.id, 20), consultas.codigosDe(c.id, 20),
-        sorteo ? consultas.numerosDe(c.id, sorteo.fecha) : [], premios.listar()
+        sorteo ? consultas.numerosDe(c.id, sorteo.fecha) : [], premios.listar(), bandeja(c)
       ]);
       return {
         cliente: c,
@@ -82,6 +90,7 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
         proximoPremio: proximoPremio(lista, c.saldo),
         movimientos: movs,
         codigos,
+        notificacionesSinLeer: avisos.filter(n => !n.leida).length,
         // null si no hay ningun sorteo programado
         sorteo: sorteo && { fecha: sorteo.fecha, premio: sorteo.premio, descripcion: sorteo.descripcion, costo: r.puntosPorNumeroSorteo, numeros },
         reglas: { pesosPorPunto: r.pesosPorPunto, diasParaEscanear: r.diasParaEscanear, fechaDesde: r.fechaDesde, minutosCodigo: r.minutosCodigo }
@@ -183,6 +192,36 @@ export function crearCasosDeUso({ clientes, cuentas, consultas, premios, reglas,
     async actualizarAvisos(authId, datos) {
       const c = await clienteDe(authId);
       return clientes.actualizar(c.id, { avisos: { ...c.avisos, ...validarAvisos(datos) } });
+    },
+
+    // ---- Notificaciones ----
+
+    async misNotificaciones(authId) {
+      const lista = await bandeja(await clienteDe(authId));
+      return { notificaciones: lista, sinLeer: lista.filter(n => !n.leida).length };
+    },
+
+    async marcarNotificacionesLeidas(authId) {
+      const c = await clienteDe(authId);
+      await clientes.actualizar(c.id, { notifVistasEn: reloj.ahora() });
+      return { ok: true };
+    },
+
+    /** Clave publica para que el celular se suscriba (null si el envio al celular no esta configurado). */
+    clavePush: () => ({ clave: push.clavePublica() }),
+
+    /** El celular activo los avisos: se guarda su suscripcion para mandarle notificaciones. */
+    async suscribirPush(authId, datos) {
+      const c = await clienteDe(authId);
+      if (!push.clavePublica()) throw new ErrorDominio(CODIGOS.CONFLICTO, 'Los avisos en el celular todavía no están disponibles.');
+      await suscripciones.guardar({ clienteId: c.id, ...validarSuscripcion(datos), ahora: reloj.ahora() });
+      return { ok: true };
+    },
+
+    async desuscribirPush(authId, { endpoint } = {}) {
+      const c = await clienteDe(authId);
+      if (typeof endpoint === 'string' && endpoint) await suscripciones.borrar({ clienteId: c.id, endpoint });
+      return { ok: true };
     },
 
     /** Baja del club: se borran sus datos, saldo, codigos y numeros (Ley 25.326). */

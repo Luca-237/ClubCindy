@@ -4,7 +4,8 @@
 
 export const METODOS_CLUB = [
   'registrar', 'ingresar', 'cambiarContrasena', 'resumen', 'premios', 'escanear', 'canjear', 'comprarNumero',
-  'actualizarPerfil', 'actualizarAvisos', 'darseDeBaja'
+  'actualizarPerfil', 'actualizarAvisos', 'darseDeBaja',
+  'notificaciones', 'marcarLeidas', 'clavePush', 'suscribirPush', 'desuscribirPush'
 ];
 
 /** Error que devuelve el club, con un codigo estable y un mensaje para mostrar. */

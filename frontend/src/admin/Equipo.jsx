@@ -82,7 +82,8 @@ const ACCIONES = {
   activar_admin: x => `Activó a ${x.usuario}`,
   desactivar_admin: x => `Desactivó a ${x.usuario}`,
   clave_temporal_admin: x => `Generó una clave nueva para ${x.usuario}`,
-  cambio_clave_propia: () => 'Cambió su contraseña'
+  cambio_clave_propia: () => 'Cambió su contraseña',
+  notificacion: x => `Mandó la notificación "${x.titulo}" ${x.para === 'todos' ? 'a todos' : 'al cliente'}${x.enviados ? ` (llegó a ${numero(x.enviados)} celulares)` : ''}`
 };
 
 export function Historial({ api }) {

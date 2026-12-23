@@ -3,11 +3,14 @@
 #
 #   Primera vez:   powershell -ExecutionPolicy Bypass -File deploy\subir-funcion.ps1 -ClavesNuevas
 #   Actualizar:    powershell -ExecutionPolicy Bypass -File deploy\subir-funcion.ps1
+#   Avisos al celular (una sola vez):  ... deploy\subir-funcion.ps1 -ClavesPush
 #
 # -ClavesNuevas genera SESION_SECRETO, CAJA_TOKEN y GESTION_TOKEN al azar y los carga en Supabase sin
 # mostrarlos. Ojo: cambiar SESION_SECRETO cierra la sesion de todos. CAJA_TOKEN y GESTION_TOKEN quedan
 # ademas en backend\.env.produccion (no se sube al repo) para la caja y el sistema de gestion.
-param([switch]$ClavesNuevas)
+# -ClavesPush genera las claves VAPID de los avisos al celular y las carga sin mostrarlas. Ojo: cambiarlas
+# despues desactiva los avisos de todos los celulares (cada cliente los tiene que volver a activar).
+param([switch]$ClavesNuevas, [switch]$ClavesPush)
 $ErrorActionPreference = 'Stop'
 $ref = 'axsywgcwnkszfvkgntyx'
 Set-Location (Split-Path $PSScriptRoot)
@@ -38,8 +41,19 @@ if ($ClavesNuevas) {
   Write-Host 'Secretos cargados en Supabase (no se muestran).'
 }
 
+if ($ClavesPush) {
+  $tmp = Join-Path $env:TEMP ('club-push-' + [guid]::NewGuid() + '.env')
+  try {
+    node backend\scripts\claves-push.js $tmp
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudieron generar las claves de push.' }
+    npx supabase secrets set --env-file $tmp --remote=$ref --yes
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudieron cargar las claves de push.' }
+  } finally { Remove-Item $tmp -ErrorAction SilentlyContinue }
+  Write-Host 'Claves de push cargadas en Supabase (no se muestran).'
+}
+
 # Migraciones de la base que necesita la funcion (se pueden correr de nuevo sin problema).
-foreach ($m in @("003_intentos_ingreso.sql", "004_permisos_service_role.sql", "005_dni_identificador.sql", "006_reglas_1_por_ciento.sql", "007_panel_admin.sql")) {
+foreach ($m in @("003_intentos_ingreso.sql", "004_permisos_service_role.sql", "005_dni_identificador.sql", "006_reglas_1_por_ciento.sql", "007_panel_admin.sql", "008_notificaciones.sql")) {
   npx supabase db query --remote=$ref -f "supabase\migrations\$m" --yes
   if ($LASTEXITCODE -ne 0) { throw "No se pudo aplicar la migracion $m." }
 }

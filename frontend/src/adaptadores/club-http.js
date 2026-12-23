@@ -55,6 +55,11 @@ export function crearClubHttp({ base, sesion }) {
     comprarNumero: () => pedir('POST', '/sorteos/numeros'),
     actualizarPerfil: datos => pedir('PATCH', '/yo/perfil', datos),
     actualizarAvisos: datos => pedir('PATCH', '/yo/avisos', datos),
-    darseDeBaja: () => pedir('DELETE', '/yo')
+    darseDeBaja: () => pedir('DELETE', '/yo'),
+    notificaciones: () => pedir('GET', '/yo/notificaciones'),
+    marcarLeidas: () => pedir('POST', '/yo/notificaciones/leidas'),
+    clavePush: () => pedir('GET', '/push/clave'),
+    suscribirPush: suscripcion => pedir('POST', '/yo/push', suscripcion),
+    desuscribirPush: endpoint => pedir('POST', '/yo/push/baja', { endpoint })
   };
 }

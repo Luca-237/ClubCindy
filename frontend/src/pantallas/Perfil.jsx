@@ -9,7 +9,7 @@ const AVISOS = [
   ['promociones', 'Novedades y promociones', 'Lanzamientos y puntos dobles.']
 ];
 
-export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abrirHoja, tema, alCerrarSesion, escritorio = false }) {
+export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abrirHoja, tema, alCerrarSesion, avisosCelular, escritorio = false }) {
   const [f, setF] = useState({});
   const [msg, setMsg] = useState({ tipo: 'err', texto: '' });
   const [guardando, setGuardando] = useState(false);
@@ -96,8 +96,12 @@ export function Perfil({ abierto, cliente, saldo, club, alCambiar, alCerrar, abr
           <button key={k} type="button" aria-pressed={tema.elegido === k} onClick={() => tema.elegir(k)}>{t}</button>)}
       </div>
 
-      <div className="secp">Avisos por WhatsApp</div>
+      <div className="secp">Avisos</div>
       <div className="c">
+        {avisosCelular && ['activo', 'inactivo'].includes(avisosCelular.estado) && <label className="tg">
+          <span className="tx"><b>En este celular</b><small>{avisosCelular.error || 'Notificaciones del club aunque la app esté cerrada.'}</small></span>
+          <input className="sw" type="checkbox" checked={avisosCelular.estado === 'activo'} disabled={avisosCelular.ocupado}
+            onChange={e => (e.target.checked ? avisosCelular.activar() : avisosCelular.desactivar())} /></label>}
         {AVISOS.map(([k, t, d]) => (
           <label className="tg" key={k}><span className="tx"><b>{t}</b><small>{d}</small></span>
             <input className="sw" type="checkbox" checked={!!cliente.avisos?.[k]} onChange={e => aviso(k, e.target.checked)} /></label>

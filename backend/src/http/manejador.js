@@ -105,6 +105,11 @@ export function crearManejador({ casos, casosAdmin, identidad, identidadAdmin, c
     ['GET', '/premios', async () => json(200, await casos.listarPremios())],
     ['POST', '/canjes', async ({ req, cuerpo }) => json(201, await casos.canjear(await cliente(req), String(cuerpo?.premioId ?? '')))],
     ['POST', '/sorteos/numeros', async ({ req }) => json(201, await casos.comprarNumeroSorteo(await cliente(req)))],
+    ['GET', '/yo/notificaciones', async ({ req }) => json(200, await casos.misNotificaciones(await cliente(req)))],
+    ['POST', '/yo/notificaciones/leidas', async ({ req }) => json(200, await casos.marcarNotificacionesLeidas(await cliente(req)))],
+    ['GET', '/push/clave', () => json(200, casos.clavePush())],
+    ['POST', '/yo/push', async ({ req, cuerpo }) => json(200, await casos.suscribirPush(await cliente(req), cuerpo))],
+    ['POST', '/yo/push/baja', async ({ req, cuerpo }) => json(200, await casos.desuscribirPush(await cliente(req), cuerpo))],
 
     // ---- Panel de administracion ----
     ['POST', '/admin/sesiones', async ({ cuerpo, ip }) => {
@@ -145,6 +150,9 @@ export function crearManejador({ casos, casosAdmin, identidad, identidadAdmin, c
     ['POST', '/admin/admins', async ({ req, cuerpo }) => json(201, await casosAdmin.crearAdmin(await adminDe(req), cuerpo))],
     ['PATCH', /^\/admin\/admins\/([^/]+)$/, async ({ req, p, cuerpo }) => json(200, await casosAdmin.actualizarAdmin(await adminDe(req), p[0], cuerpo))],
     ['GET', '/admin/acciones', async ({ req }) => json(200, await casosAdmin.listarAcciones(await adminDe(req)))],
+    ['GET', '/admin/notificaciones', async ({ req }) => json(200, await casosAdmin.listarNotificaciones(await adminDe(req)))],
+    ['GET', '/admin/notificaciones/alcance', async ({ req, q }) => json(200, await casosAdmin.alcanceNotificacion(await adminDe(req), { tipo: q.get('tipo') ?? 'general', clienteId: q.get('cliente') || null }))],
+    ['POST', '/admin/notificaciones', async ({ req, cuerpo }) => json(201, await casosAdmin.enviarNotificacion(await adminDe(req), cuerpo))],
 
     // ---- Caja del local ----
     ['GET', /^\/caja\/codigos\/([^/]+)$/, async ({ req, p }) => { conClave(req, 'cajaToken'); return json(200, await casos.consultarCodigo(p[0])); }],

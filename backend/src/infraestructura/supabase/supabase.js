@@ -8,9 +8,10 @@ import { FacturaYaUsada, LimiteDiario, SaldoInsuficiente, NumeroOcupado } from '
 
 const aCliente = f => f && ({
   id: f.id, authId: f.auth_id, nombre: f.nombre, apellido: f.apellido, celular: f.celular, email: f.email,
-  dni: f.dni, nacimiento: f.nacimiento, avisos: f.avisos, saldo: f.saldo, aceptaTerminosEn: new Date(f.acepta_terminos_en)
+  dni: f.dni, nacimiento: f.nacimiento, avisos: f.avisos, saldo: f.saldo, aceptaTerminosEn: new Date(f.acepta_terminos_en),
+  notifVistasEn: f.notif_vistas_en ? new Date(f.notif_vistas_en) : null
 });
-const CAMPOS_CLIENTE = { nombre: 'nombre', apellido: 'apellido', celular: 'celular', email: 'email', nacimiento: 'nacimiento', avisos: 'avisos' };
+const CAMPOS_CLIENTE = { nombre: 'nombre', apellido: 'apellido', celular: 'celular', email: 'email', nacimiento: 'nacimiento', avisos: 'avisos', notifVistasEn: 'notif_vistas_en' };
 
 const aCodigo = f => f && ({
   codigo: f.codigo, clienteId: f.cliente_id, premioId: f.premio_id, premioNombre: f.premio_nombre, premioDescripcion: f.premio_descripcion,
@@ -74,7 +75,7 @@ export function crearSupabase(sb) {
     },
     async actualizar(id, cambios) {
       const fila = { actualizado_en: new Date().toISOString() };
-      for (const [k, v] of Object.entries(cambios)) if (CAMPOS_CLIENTE[k]) fila[CAMPOS_CLIENTE[k]] = v;
+      for (const [k, v] of Object.entries(cambios)) if (CAMPOS_CLIENTE[k]) fila[CAMPOS_CLIENTE[k]] = v instanceof Date ? iso(v) : v;
       return aCliente(await q('clientes', sb.from('clientes').update(fila).eq('id', id).select('*').single()));
     },
     async borrar(id) { await q('clientes', sb.from('clientes').delete().eq('id', id)); },
@@ -212,8 +213,44 @@ export function crearSupabase(sb) {
     }
   };
 
+  const aNotificacion = f => ({ id: Number(f.id), titulo: f.titulo, cuerpo: f.cuerpo, tipo: f.tipo, clienteId: f.cliente_id ?? null,
+    adminId: f.admin_id ?? null, enviados: f.enviados, fallidos: f.fallidos, creadoEn: new Date(f.creado_en) });
+  const notificaciones = {
+    async crear({ titulo, cuerpo, tipo, clienteId, adminId, ahora }) {
+      return aNotificacion(await q('notificaciones', sb.from('notificaciones').insert({
+        titulo, cuerpo, tipo, cliente_id: clienteId, admin_id: adminId, creado_en: iso(ahora)
+      }).select('*').single()));
+    },
+    async registrarEnvio(id, { enviados, fallidos }) { await q('notificaciones', sb.from('notificaciones').update({ enviados, fallidos }).eq('id', id)); },
+    async listar(limite) {
+      return (await q('notificaciones', sb.from('notificaciones').select('*, admins(nombre), clientes(nombre)').order('id', { ascending: false }).limit(limite)))
+        .map(f => ({ ...aNotificacion(f), adminNombre: f.admins?.nombre ?? null, clienteNombre: f.clientes?.nombre ?? null }));
+    },
+    async deCliente({ clienteId, desde, limite }) {
+      const filas = await q('notificaciones', sb.from('notificaciones').select('id,titulo,cuerpo,tipo,creado_en')
+        .or(`cliente_id.eq.${clienteId},and(cliente_id.is.null,creado_en.gte.${iso(desde)})`)
+        .order('creado_en', { ascending: false }).order('id', { ascending: false }).limit(limite));
+      return filas.map(f => ({ id: Number(f.id), titulo: f.titulo, cuerpo: f.cuerpo, tipo: f.tipo, creadoEn: new Date(f.creado_en) }));
+    },
+    async contarClientes() {
+      return (await q('clientes', sb.from('clientes').select('id', { count: 'exact', head: true }).then(x => ({ ...x, data: x.count })))) ?? 0;
+    }
+  };
+
+  const suscripciones = {
+    async guardar({ clienteId, endpoint, p256dh, auth, ahora }) {
+      await q('suscripciones_push', sb.from('suscripciones_push').upsert(
+        { endpoint, cliente_id: clienteId, p256dh, auth, actualizado_en: iso(ahora) }, { onConflict: 'endpoint' }));
+    },
+    async borrar({ clienteId, endpoint }) { await q('suscripciones_push', sb.from('suscripciones_push').delete().eq('endpoint', endpoint).eq('cliente_id', clienteId)); },
+    async borrarVencidas(endpoints) {
+      if (endpoints.length) await q('suscripciones_push', sb.from('suscripciones_push').delete().in('endpoint', endpoints));
+    },
+    async paraEnvio({ clienteId, tipo }) { return rpc(sb, 'suscripciones_para', { p_cliente: clienteId, p_tipo: tipo }); }
+  };
+
   return {
-    clientes, cuentas, consultas, sorteos, admin,
+    clientes, cuentas, consultas, sorteos, admin, notificaciones, suscripciones,
     premios: {
       async listar() { return q('premios', sb.from('premios').select('*').eq('activo', true).order('orden')); },
       async porId(id) { return q('premios', sb.from('premios').select('*').eq('id', id).maybeSingle()); }

@@ -8,7 +8,8 @@ import { Inicio, FilasMovimientos } from './pantallas/Inicio.jsx';
 import { Premios, CodigoCanje } from './pantallas/Premios.jsx';
 import { Escaner } from './pantallas/Escaner.jsx';
 import { Perfil } from './pantallas/Perfil.jsx';
-import { NOVEDADES } from './nucleo/contenido.js';
+import { BandejaAvisos, useAvisosCelular } from './componentes/Avisos.jsx';
+import { sincronizarAvisos, olvidarAvisos } from './adaptadores/avisos-push.js';
 import { condicionFactura, estadoCodigo, fechaHora, pesos } from './nucleo/formato.js';
 
 const PAGINAS = ['inicio', 'premios'];
@@ -35,6 +36,8 @@ export function App({ club, identidad, modoDev }) {
   const [perfil, setPerfil] = useState(false);
   const [hoja, setHoja] = useState(null); // { tipo, dato }
   const [ocupado, setOcupado] = useState(false);
+  const avisos = useAvisosCelular(club);
+  const [bandeja, setBandeja] = useState(false);
 
   const cargar = useCallback(async () => {
     try {
@@ -46,6 +49,21 @@ export function App({ club, identidad, modoDev }) {
     }
   }, [club, identidad]);
   useEffect(() => { cargar(); }, [cargar]);
+
+  // Avisos: al entrar se confirma la suscripcion de este celular; tocar una notificacion abre la bandeja
+  // (llega como ?avisos=1 o, con la app abierta, como mensaje del service worker).
+  const listo = estado === 'listo';
+  useEffect(() => { if (listo) sincronizarAvisos(club); }, [listo, club]);
+  useEffect(() => {
+    if (!listo) return;
+    const u = new URL(location.href);
+    if (u.searchParams.has('avisos')) { u.searchParams.delete('avisos'); history.replaceState(null, '', u.pathname + u.search + u.hash); setBandeja(true); }
+    const sw = navigator.serviceWorker;
+    const alMensaje = e => { if (e.data?.tipo === 'abrir-avisos') setBandeja(true); else if (e.data?.tipo === 'aviso-nuevo') cargar(); };
+    sw?.addEventListener('message', alMensaje);
+    return () => sw?.removeEventListener('message', alMensaje);
+  }, [listo, cargar]);
+  const alLeerAvisos = useCallback(() => setR(x => (x ? { ...x, notificacionesSinLeer: 0 } : x)), []);
 
   const cerrarHoja = () => setHoja(null);
   // En computadora la configuracion se cierra con Escape (si no hay una ventana abierta encima).
@@ -89,7 +107,7 @@ export function App({ club, identidad, modoDev }) {
     abrirHoja('sorteoListo', n);
   });
 
-  const salir = async () => { await identidad.cerrarSesion(); cerrarHoja(); setPerfil(false); setCamara(false); setCodigoAbierto(null); setR(null); setPagina('inicio'); setEstado('acceso'); };
+  const salir = async () => { await olvidarAvisos(club); await identidad.cerrarSesion(); setBandeja(false); cerrarHoja(); setPerfil(false); setCamara(false); setCodigoAbierto(null); setR(null); setPagina('inicio'); setEstado('acceso'); };
   const cerrarSesion = () => accion(salir);
   const darseDeBaja = () => accion(async () => { await club.darseDeBaja(); await salir(); });
 
@@ -111,7 +129,7 @@ export function App({ club, identidad, modoDev }) {
         ref={carril}
         alCambiar={alCambiarPagina}
         paginas={[
-          <Inicio key="i" r={r} ir={ir} abrirHoja={abrirHoja} abrirPerfil={() => setPerfil(true)} tema={tema} escritorio={escritorio} />,
+          <Inicio key="i" r={r} ir={ir} abrirHoja={abrirHoja} abrirPerfil={() => setPerfil(true)} abrirAvisos={() => setBandeja(true)} avisos={avisos} tema={tema} escritorio={escritorio} />,
           codigoAbierto
             ? <CodigoCanje key="c" codigo={codigoAbierto} alVolver={() => setCodigoAbierto(null)} />
             : <Premios key="p" saldo={saldo} premios={premios} alElegir={p => abrirHoja('confirmar', p)} />
@@ -123,7 +141,7 @@ export function App({ club, identidad, modoDev }) {
         alCerrar={() => setCamara(false)} alOtra={() => setResultado(null)} alInicio={() => { setCamara(false); ir('inicio'); }} />
 
       {escritorio && <div className={'prof-bk' + (perfil ? ' on' : '')} onClick={() => setPerfil(false)} aria-hidden="true" />}
-      <Perfil abierto={perfil} cliente={r.cliente} saldo={saldo} club={club} tema={tema} escritorio={escritorio}
+      <Perfil abierto={perfil} cliente={r.cliente} saldo={saldo} club={club} tema={tema} escritorio={escritorio} avisosCelular={avisos}
         alCambiar={c => setR(x => ({ ...x, cliente: c }))} alCerrar={() => setPerfil(false)} abrirHoja={abrirHoja} alCerrarSesion={cerrarSesion} />
 
       <Hoja abierta={hoja?.tipo === 'confirmar'} titulo={hoja?.dato ? 'Canjear ' + hoja.dato.nombre : ''} subtitulo={hoja?.dato ? `Usás ${hoja.dato.puntos} de tus ${saldo} puntos.` : ''} alCerrar={cerrarHoja}>
@@ -164,14 +182,12 @@ export function App({ club, identidad, modoDev }) {
       </Hoja>}
 
       <Hoja abierta={hoja?.tipo === 'sorteoListo'} titulo="¡Ya participás!" subtitulo={hoja?.dato ? 'Tu número para el sorteo del ' + fechaHora(hoja.dato.sorteo) + ':' : ''} alCerrar={cerrarHoja}>
-        {hoja?.tipo === 'sorteoListo' && <><div className="bignum">N° {hoja.dato.numero}</div><p className="note" style={{ textAlign: 'center' }}>Si ganás, te avisamos por WhatsApp.</p><div className="foot"><button className="b1" type="button" onClick={cerrarHoja}>Listo</button></div></>}
+        {hoja?.tipo === 'sorteoListo' && <><div className="bignum">N° {hoja.dato.numero}</div><p className="note" style={{ textAlign: 'center' }}>Si ganás, te avisamos.</p><div className="foot"><button className="b1" type="button" onClick={cerrarHoja}>Listo</button></div></>}
       </Hoja>
 
       <Hoja abierta={hoja?.tipo === 'actividad'} titulo="Actividad" alCerrar={cerrarHoja}><FilasMovimientos movimientos={r.movimientos} /></Hoja>
 
-      <Hoja abierta={hoja?.tipo === 'novedades'} titulo="Novedades" alCerrar={cerrarHoja}>
-        {NOVEDADES.map(n => <div className="it" key={n.titulo}><span className="ci"><Icono n="bell" /></span><span className="tx"><b>{n.titulo}</b><small>{n.texto}</small></span></div>)}
-      </Hoja>
+      <BandejaAvisos abierta={bandeja} club={club} avisos={avisos} alCerrar={() => setBandeja(false)} alLeer={alLeerAvisos} />
 
       <Hoja abierta={hoja?.tipo === 'terminos'} titulo="Términos y privacidad" alCerrar={cerrarHoja}>
         <p className="note" style={{ fontSize: 14 }}>Sumás 1 punto cada {pesos(r.reglas.pesosPorPunto)} de compra escaneando el QR de tu factura{condicionFactura(r.reglas) ? ' ' + condicionFactura(r.reglas) : ''}. Cada factura suma una sola vez. Si hay una devolución, se descuentan los puntos de esa compra.</p>

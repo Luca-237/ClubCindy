@@ -453,3 +453,18 @@ body{background:light-dark(#d9d9d9,#000)}
 .inst .instx{flex:none;margin:-6px -4px 0 0}
 @keyframes instEntra{from{transform:translateY(24px);opacity:0}}
 @media (prefers-reduced-motion:reduce){.inst{animation:none}}
+
+/* avisos: campanita con contador, bandeja y recuadro para activarlos en el celular */
+.campana{position:relative}
+.campana .badge{position:absolute;inset:4px 2px auto auto;display:block;width:auto;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#fff;color:var(--or);font:700 11px/18px Inter,sans-serif;font-style:normal;text-align:center;box-shadow:0 0 0 2px var(--or)}
+.avc{display:flex;gap:12px;align-items:flex-start;padding:14px 16px}
+.avc .tx{flex:1;min-width:0}
+.avc b{display:block;font-weight:600;font-size:15px}
+.avc small{display:block;color:var(--am);font-size:13px;margin-top:2px}
+.avc .err{color:var(--bad)}
+.avb{display:flex;gap:8px;margin-top:10px}
+.avb .b1,.avb .b2{min-height:40px;padding:9px 14px;width:auto;font-size:14px}
+.sbody .avc{margin:0 0 12px}
+.avi{align-items:flex-start}
+.avi .avt{display:block;font-size:14px;margin:2px 0 4px;white-space:pre-line}
+.avi.nueva b::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--or);margin-left:8px;vertical-align:middle}

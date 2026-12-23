@@ -112,6 +112,19 @@ test('panel: token propio, el de cliente no sirve y limite de intentos', async (
   assert.deepEqual(b.datos.map(c => c.nombre), ['Dora']);
   const aj = await pedir('POST', `/admin/clientes/${b.datos[0].id}/ajustes`, { token: tk, cuerpo: { puntos: 25, motivo: 'Bienvenida' } });
   assert.deepEqual(aj.datos, { saldo: 25 });
+
+  // notificaciones: el panel manda, el cliente la ve en su bandeja y la marca leida
+  assert.equal((await pedir('POST', '/admin/notificaciones', { token: reg.datos.token, cuerpo: { titulo: 'x', cuerpo: 'y' } })).estado, 401);
+  const env = await pedir('POST', '/admin/notificaciones', { token: tk, cuerpo: { titulo: 'Hola Dora', cuerpo: 'Te sumamos 25 puntos.', clienteId: b.datos[0].id } });
+  assert.equal(env.estado, 201);
+  assert.equal((await pedir('GET', '/admin/notificaciones/alcance?tipo=promociones', { token: tk })).estado, 200);
+  assert.equal((await pedir('GET', '/admin/notificaciones', { token: tk })).datos[0].titulo, 'Hola Dora');
+  assert.equal((await pedir('GET', '/yo/notificaciones')).estado, 401);
+  const bandeja = await pedir('GET', '/yo/notificaciones', { token: reg.datos.token });
+  assert.deepEqual([bandeja.datos.sinLeer, bandeja.datos.notificaciones[0].titulo], [1, 'Hola Dora']);
+  assert.equal((await pedir('POST', '/yo/notificaciones/leidas', { token: reg.datos.token })).estado, 200);
+  assert.equal((await pedir('GET', '/yo', { token: reg.datos.token })).datos.notificacionesSinLeer, 0);
+  assert.equal((await pedir('GET', '/push/clave')).estado, 200);
   assert.equal(JSON.stringify((await pedir('GET', '/admin/admins', { token: tk })).datos).includes('scrypt'), false);
 
   for (let i = 0; i < 5; i++) assert.equal((await pedir('POST', '/admin/sesiones', { cuerpo: { usuario: 'prueba.admin', contrasena: 'mala' } })).estado, 401);

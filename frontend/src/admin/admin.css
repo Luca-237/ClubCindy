@@ -139,3 +139,15 @@ fieldset.ad-caja .ad-nota{grid-column:1/-1;margin:0}
 
 @media (max-width:1100px){.ad-dos{grid-template-columns:1fr}.ad-ficha{position:static;max-height:none}}
 @media (max-width:760px){.ad-marco{grid-template-columns:1fr;height:auto}.ad-menu{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--ln)}.ad-yo{margin:0;border:0;padding:0}.ad-main{padding:18px 14px 40px}.ad-tabla{display:block;overflow-x:auto}}
+
+/* notificaciones: vista previa como en el celular */
+.ad textarea{min-height:76px;padding:9px 11px;font:14px/1.45 Inter,sans-serif;border-radius:9px;background:var(--sf);color:var(--tx);border:1.5px solid var(--ln);resize:vertical}
+.ad textarea:focus{border-color:var(--or);outline:none}
+.ad-vista{display:flex;gap:12px;align-items:flex-start;max-width:420px;padding:12px 14px;border-radius:16px;background:var(--sf2);border:1px solid var(--ln);box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.ad-vista-ic{width:34px;height:34px;border-radius:9px;background:var(--or);color:#fff;display:grid;place-items:center;flex:none}
+.ad-vista b{display:block;font-weight:600}
+.ad-vista p{margin:2px 0 4px!important;white-space:pre-line;overflow-wrap:anywhere}
+.ad-vista small{color:var(--mt);font-size:12px}
+.ad-msj{display:block;margin:2px 0;white-space:pre-line}
+.ad-tabla td small.ad-gris{display:block}
+.ad-dlg .ad-caja{border:0;padding:0;margin:0;background:none}

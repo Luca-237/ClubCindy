@@ -9,12 +9,13 @@ import {
   normalizarUsuario, validarAdminNuevo, validarAjuste, validarPremio, idDePremio,
   validarSorteo, validarCambioReglas, generarClaveTemporal
 } from '../dominio/admin.js';
+import { validarNotificacion } from '../dominio/notificaciones.js';
 
 const noEncontrado = que => new ErrorDominio(CODIGOS.NO_ENCONTRADO, `No existe ${que}.`);
 const conflicto = mensaje => new ErrorDominio(CODIGOS.CONFLICTO, mensaje);
 const sinClave = ({ claveHash, ...a }) => a; // eslint-disable-line no-unused-vars
 
-export function crearCasosAdmin({ admin, sorteos, clientes, cuentas, consultas, reglas, credenciales, reloj, azar }) {
+export function crearCasosAdmin({ admin, sorteos, clientes, cuentas, consultas, reglas, notificaciones, suscripciones, push, credenciales, reloj, azar }) {
   const azarFn = () => azar.siguiente();
   const leerReglas = async () => crearReglas(await reglas.obtener());
 
@@ -30,6 +31,19 @@ export function crearCasosAdmin({ admin, sorteos, clientes, cuentas, consultas, 
   }
   const anotar = (a, accion, detalle = {}, clienteId = null) =>
     admin.registrarAccion({ adminId: a.id, accion, clienteId, detalle, ahora: reloj.ahora() });
+
+  /** Manda a los celulares de a tandas; borra las suscripciones que ya no existen. */
+  async function repartir(lista, datos) {
+    let enviados = 0, fallidos = 0;
+    const vencidas = [];
+    for (let i = 0; i < lista.length; i += 25) {
+      const tanda = lista.slice(i, i + 25);
+      const r = await Promise.all(tanda.map(s => push.enviar(s, datos)));
+      r.forEach((x, j) => { if (x.ok) enviados++; else { fallidos++; if (x.vencida) vencidas.push(tanda[j].endpoint); } });
+    }
+    if (vencidas.length) await suscripciones.borrarVencidas(vencidas).catch(() => {});
+    return { enviados, fallidos };
+  }
 
   return {
     // ---- Sesion ----
@@ -72,7 +86,8 @@ export function crearCasosAdmin({ admin, sorteos, clientes, cuentas, consultas, 
       const c = await clienteDe(clienteId);
       const [movimientos, codigos] = await Promise.all([consultas.movimientos(c.id, 100), consultas.codigosDe(c.id, 50)]);
       const { authId, ...cliente } = c; // eslint-disable-line no-unused-vars
-      return { cliente, movimientos, codigos };
+      const celulares = (await suscripciones.paraEnvio({ clienteId: c.id, tipo: 'general' })).length;
+      return { cliente, movimientos, codigos, celulares };
     },
 
     /** Dar (positivo) o quitar (negativo) puntos. El cliente ve el motivo en sus movimientos. */
@@ -253,6 +268,32 @@ export function crearCasosAdmin({ admin, sorteos, clientes, cuentas, consultas, 
       return { admin: sinClave(await admin.adminPorId(otro.id)), clave };
     },
 
-    async listarAcciones(adminId) { await adminActivo(adminId); return admin.listarAcciones(200); }
+    async listarAcciones(adminId) { await adminActivo(adminId); return admin.listarAcciones(200); },
+
+    // ---- Notificaciones ----
+
+    async listarNotificaciones(adminId) { await adminActivo(adminId); return notificaciones.listar(100); },
+
+    /** A cuantos les llega: clientes que la ven en la app y celulares que la reciben como aviso. */
+    async alcanceNotificacion(adminId, { tipo = 'general', clienteId = null } = {}) {
+      await adminActivo(adminId);
+      const t = validarNotificacion({ titulo: '-', cuerpo: '-', tipo, clienteId });
+      if (t.clienteId) await clienteDe(t.clienteId);
+      const [total, lista] = await Promise.all([t.clienteId ? 1 : notificaciones.contarClientes(), suscripciones.paraEnvio({ clienteId: t.clienteId, tipo: t.tipo })]);
+      return { clientes: total, celulares: lista.length, pushDisponible: Boolean(push.clavePublica()) };
+    },
+
+    /** Manda una notificacion a todos (sin clienteId) o a un cliente: queda en su bandeja y llega a sus celulares. */
+    async enviarNotificacion(adminId, datos) {
+      const a = await adminActivo(adminId);
+      const n = validarNotificacion(datos);
+      const c = n.clienteId ? await clienteDe(n.clienteId) : null;
+      const guardada = await notificaciones.crear({ ...n, adminId: a.id, ahora: reloj.ahora() });
+      const lista = await suscripciones.paraEnvio({ clienteId: n.clienteId, tipo: n.tipo });
+      const r = await repartir(lista, { id: guardada.id, titulo: n.titulo, cuerpo: n.cuerpo, tipo: n.tipo });
+      await notificaciones.registrarEnvio(guardada.id, r);
+      await anotar(a, 'notificacion', { id: guardada.id, titulo: n.titulo, tipo: n.tipo, para: c ? 'cliente' : 'todos', ...r }, c?.id ?? null);
+      return { notificacion: { ...guardada, ...r }, ...r };
+    }
   };
 }

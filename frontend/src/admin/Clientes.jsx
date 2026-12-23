@@ -1,8 +1,9 @@
 // Clientes: busqueda, ficha con movimientos y codigos, dar o quitar puntos y contraseña temporal.
 import { useEffect, useState } from 'react';
-import { Icono, Cabecera, Falla, Vacio, Cargando, Estado, ClaveUnaVez, Confirmar, useCarga, useAccion, numero, fechaHoraCorta } from './comunes.jsx';
+import { Icono, Cabecera, Falla, Vacio, Cargando, Estado, ClaveUnaVez, Confirmar, Dialogo, useCarga, useAccion, numero, fechaHoraCorta } from './comunes.jsx';
+import { FormNotificacion } from './Notificaciones.jsx';
 
-const AVISOS = { puntos: 'Puntos', codigos: 'Códigos', sorteos: 'Sorteos', novedades: 'Novedades' };
+const AVISOS = { puntos: 'Puntos', codigos: 'Códigos', sorteos: 'Sorteos', promociones: 'Promociones' };
 
 export function Clientes({ api }) {
   const [texto, setTexto] = useState('');
@@ -43,11 +44,12 @@ function Ficha({ api, id, alCambiar }) {
   const [signo, setSigno] = useState(1);
   const [confirmarClave, setConfirmarClave] = useState(false);
   const [clave, setClave] = useState(null);
+  const [notificar, setNotificar] = useState(false);
   const aj = useAccion();
 
   if (error) return <Falla texto={error} />;
   if (!datos) return <Cargando />;
-  const { cliente: c, movimientos, codigos } = datos;
+  const { cliente: c, movimientos, codigos, celulares } = datos;
   const nombre = [c.nombre, c.apellido].filter(Boolean).join(' ');
 
   const ajustar = e => {
@@ -72,7 +74,8 @@ function Ficha({ api, id, alCambiar }) {
       <div><dt>Celular</dt><dd>{c.celular}</dd></div>
       <div><dt>Email</dt><dd>{c.email || 'Sin email'}</dd></div>
       <div><dt>Nacimiento</dt><dd>{c.nacimiento ? c.nacimiento.split('-').reverse().join('/') : 'Sin cargar'}</dd></div>
-      <div><dt>Avisos</dt><dd>{Object.entries(c.avisos ?? {}).filter(([, v]) => v).map(([k]) => AVISOS[k] ?? k).join(', ') || 'Ninguno'}</dd></div>
+      <div><dt>Avisos al celular</dt><dd>{celulares ? `Activos en ${celulares} ${celulares === 1 ? 'celular' : 'celulares'}` : 'No los activó'}</dd></div>
+      <div><dt>Avisos elegidos</dt><dd>{Object.entries(c.avisos ?? {}).filter(([, v]) => v).map(([k]) => AVISOS[k] ?? k).join(', ') || 'Ninguno'}</dd></div>
     </dl>
 
     <form className="ad-caja" onSubmit={ajustar}>
@@ -95,6 +98,12 @@ function Ficha({ api, id, alCambiar }) {
       <button type="button" className="ad-btn sec" onClick={() => setConfirmarClave(true)}><Icono n="key" />Generar contraseña temporal</button>
     </div>
 
+    <div className="ad-caja">
+      <h3>Notificación</h3>
+      <p className="ad-nota">Un mensaje solo para {c.nombre}: lo ve en la app{celulares ? ' y le llega como aviso al celular' : ''}.</p>
+      <button type="button" className="ad-btn sec" onClick={() => setNotificar(true)}><Icono n="bell" />Mandar notificación</button>
+    </div>
+
     <h3 className="ad-sub">Actividad</h3>
     {!movimientos.length ? <Vacio texto="Sin movimientos." /> : (
       <table className="ad-tabla">
@@ -114,6 +123,9 @@ function Ficha({ api, id, alCambiar }) {
       alConfirmar={async () => { const r = await api.claveTemporalCliente(c.id); setClave(r.clave); }}>
       <p>La contraseña actual de <b>{nombre}</b> deja de funcionar y se le crea una nueva que vas a ver una sola vez.</p>
     </Confirmar>}
+    {notificar && <Dialogo titulo={'Notificación para ' + nombre} alCerrar={() => setNotificar(false)} ancho={520}>
+      <FormNotificacion api={api} cliente={{ id: c.id, nombre: c.nombre }} alCancelar={() => setNotificar(false)} />
+    </Dialogo>}
     {clave && <ClaveUnaVez clave={clave} para={nombre} alCerrar={() => setClave(null)} />}
   </>;
 }

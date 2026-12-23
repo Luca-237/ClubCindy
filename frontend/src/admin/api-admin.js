@@ -75,6 +75,10 @@ export function crearApiAdmin({ base, alVencer }) {
     listarAdmins: () => pedir('GET', '/admins'),
     crearAdmin: d => pedir('POST', '/admins', d),
     actualizarAdmin: (a, d) => pedir('PATCH', '/admins/' + id(a), d),
-    listarAcciones: () => pedir('GET', '/acciones')
+    listarAcciones: () => pedir('GET', '/acciones'),
+
+    listarNotificaciones: () => pedir('GET', '/notificaciones'),
+    alcanceNotificacion: (tipo, cliente) => pedir('GET', '/notificaciones/alcance' + q({ tipo, cliente })),
+    enviarNotificacion: d => pedir('POST', '/notificaciones', d)
   };
 }
