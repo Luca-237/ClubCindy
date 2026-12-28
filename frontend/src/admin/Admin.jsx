@@ -1,6 +1,6 @@
 // Panel de administracion del Club Cindy (/admin). Pensado para computadora.
 import { useEffect, useMemo, useState } from 'react';
-import { Icono, Falla, Dialogo, useAccion } from './comunes.jsx';
+import { Icono, Falla, Dialogo, useAccion, Cargando } from './comunes.jsx';
 import { crearApiAdmin } from './api-admin.js';
 import { Clientes } from './Clientes.jsx';
 import { Codigos } from './Codigos.jsx';
@@ -58,7 +58,7 @@ export default function Admin({ base }) {
   const salir = () => { api.salir(); setYo(null); setEstado('ingreso'); };
   const ir = s => { location.hash = s; setSeccion(s); };
 
-  if (estado === 'cargando') return <div className="ad ad-centro"><p className="ad-vacio">Cargando...</p></div>;
+  if (estado === 'cargando') return <div className="ad ad-centro"><div style={{ width: 'min(420px, 90vw)' }}><Cargando /></div></div>;
   if (estado === 'ingreso') return <Ingreso api={api} alEntrar={() => setEstado('cargando')} />;
   if (yo.claveTemporal) return <div className="ad ad-centro"><div className="ad-login"><Marca /><CambiarClave api={api} temporal alListo={cargar} /><button type="button" className="ad-link" onClick={salir}>Salir</button></div></div>;
 

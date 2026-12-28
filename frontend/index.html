@@ -15,9 +15,25 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script>
+// Antes de pintar: el tema elegido (sin destello) y si corresponde el esqueleto de carga (solo con sesion y fuera de /admin).
+try{var t=localStorage.getItem('club-tema');if(t)document.documentElement.dataset.theme=t;
+if(/^\/admin(\/|$)/.test(location.pathname)||!localStorage.getItem('club-sesion'))document.documentElement.className+=' sin-sk'}catch(e){}
+</script>
 </head>
 <body>
-<div id="raiz"></div>
+<div id="raiz"><!-- copia de componentes/Esqueleto.jsx: React la reemplaza al arrancar -->
+<div class="app sk sk0" aria-busy="true"><p class="skt" role="status">Cargando tu cuenta</p>
+<div class="stg"><div class="pane largo">
+<div class="hd"><div class="hdi"><span class="av"></span><span class="hi"><span class="hl">Club Cindy</span><i class="skl" style="width:92px"></i></span><span class="skc"></span><span class="skc"></span></div></div>
+<div class="ini">
+<div class="c bal"><div class="in"><i class="skl" style="width:80px"></i><i class="skl" style="width:140px;height:34px"></i><div class="meter"></div><i class="skl" style="width:70%"></i></div></div>
+<div class="acts"><span class="act"><i></i><i class="skl" style="width:70%"></i></span><span class="act"><i></i><i class="skl" style="width:70%"></i></span><span class="act"><i></i><i class="skl" style="width:70%"></i></span><span class="act"><i></i><i class="skl" style="width:70%"></i></span></div>
+<div class="newsw"><div class="news"><article></article><article></article><article></article></div></div>
+<div class="c actv"><div class="it"><span class="ci"></span><span class="tx"><i class="skl" style="width:60%"></i><i class="skl" style="width:35%"></i></span></div><div class="it"><span class="ci"></span><span class="tx"><i class="skl" style="width:60%"></i><i class="skl" style="width:35%"></i></span></div><div class="it"><span class="ci"></span><span class="tx"><i class="skl" style="width:60%"></i><i class="skl" style="width:35%"></i></span></div></div>
+</div></div></div>
+<nav class="nav"><span class="nh"><i class="skc"></i></span><span class="qr"><i></i></span><span class="nr"><i class="skc"></i></span></nav>
+</div></div>
 <script type="module" src="/src/main.jsx"></script>
 </body>
 </html>

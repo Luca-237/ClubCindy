@@ -48,7 +48,8 @@ export function Cabecera({ titulo, detalle, children }) {
 
 export const Falla = ({ texto }) => (texto ? <p className="ad-error" role="alert">{texto}</p> : null);
 export const Vacio = ({ texto }) => <p className="ad-vacio">{texto}</p>;
-export const Cargando = () => <p className="ad-vacio">Cargando...</p>;
+export const Cargando = () => <div className="sk ad-sk" aria-busy="true"><p className="skt" role="status">Cargando</p>
+  {['70%', '55%', '62%', '48%'].map((w, i) => <div key={i}><i className="skl" style={{ width: w }} /><i className="skl" style={{ width: '30%' }} /></div>)}</div>;
 
 export function Estado({ valor }) {
   const t = { pendiente: 'Pendiente', usado: 'Usado', vencido: 'Vencido', programado: 'Programado', terminada: 'Terminada', sorteado: 'Sorteado', cancelado: 'Cancelado', activo: 'Activo', inactivo: 'Inactivo' }[valor] ?? valor;

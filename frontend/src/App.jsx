@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Esqueleto } from './componentes/Esqueleto.jsx';
 import { Instalar } from './componentes/Instalar.jsx';
 import { Carril, Largo, Navegacion } from './componentes/Carril.jsx';
 import { Hoja, Icono } from './componentes/basicos.jsx';
@@ -44,6 +45,8 @@ export function App({ club, identidad, modoDev }) {
 
   const cargar = useCallback(async () => {
     try {
+      // Sin sesion guardada va directo a sumarse o ingresar, sin esperar al servidor.
+      if (!(await identidad.token())) { setR(null); setEstado('acceso'); return; }
       const [res, ps] = await Promise.all([club.resumen(), club.premios()]);
       setR(res); setPremios(ps); setEstado('listo'); setAviso('');
     } catch (e) {
@@ -126,7 +129,7 @@ export function App({ club, identidad, modoDev }) {
   const cerrarSesion = () => accion(salir);
   const darseDeBaja = () => accion(async () => { await club.darseDeBaja(); await salir(); });
 
-  if (estado === 'cargando') return <div className="app"><div className="cargando">Cargando...</div></div>;
+  if (estado === 'cargando') return <Esqueleto />;
   if (estado === 'error') return <div className="app"><div className="cargando"><div style={{ textAlign: 'center', padding: 24 }}><p>{aviso}</p><button className="b1" type="button" onClick={() => { setEstado('cargando'); cargar(); }}>Reintentar</button></div></div></div>;
   const entrar = async () => { setEstado('cargando'); await cargar(); };
   if (estado === 'acceso') return <div className="app"><Acceso alRegistrar={async d => { await club.registrar(d); await entrar(); }} alIngresar={async d => { await club.ingresar(d); await entrar(); }} /><Instalar /></div>;
