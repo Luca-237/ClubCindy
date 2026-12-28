@@ -407,9 +407,17 @@ export function crearMemoria({ reglas = {}, premios = PREMIOS_INICIALES, sorteos
     }
   };
 
+  // Fotos subidas: en memoria quedan como data: (se ven en el navegador sin servidor de archivos).
+  const archivos = {
+    async subirImagen({ datos, tipo }) {
+      let bin = ''; for (let i = 0; i < datos.length; i += 0x8000) bin += String.fromCharCode(...datos.subarray(i, i + 0x8000));
+      return `data:${tipo};base64,${btoa(bin)}`;
+    }
+  };
+
   return {
     clientes, cuentas, consultas, sorteos: sorteosApi, admin: adminApi, notificaciones, suscripciones,
-    beneficios, campanas, vitrina, encuesta, metricas,
+    beneficios, campanas, vitrina, encuesta, metricas, archivos,
     premios: {
       async listar() { return copia(db.premios.filter(p => p.activo).sort((a, b) => a.orden - b.orden)); },
       async porId(id) { return copia(db.premios.find(p => p.id === id) ?? null); }

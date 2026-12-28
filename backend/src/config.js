@@ -20,6 +20,9 @@ export function leerConfig(env = process.env) {
     cajaToken: env.CAJA_TOKEN ?? '',
     gestionToken: env.GESTION_TOKEN ?? '',
     tareasToken: env.TAREAS_TOKEN ?? '',   // lo usa la tarea diaria de Supabase (pg_cron)
+    // Catalogo de Odoo para la vitrina (solo lectura). Sin clave, el buscador del panel avisa que falta conectarlo.
+    odooUrl: (env.ODOO_URL || 'https://cindymayorista.odoo.com').replace(/\/+$/, ''),
+    odooApiKey: env.ODOO_API_KEY ?? '',
     origenesPermitidos: lista(env.ORIGENES_PERMITIDOS ?? 'http://localhost:5195'),
     // Clave del administrador de prueba "admin" (solo con MODO_DATOS=memoria, nunca en produccion).
     adminLocalClave: env.ADMIN_LOCAL_CLAVE || 'admin-local-1234',

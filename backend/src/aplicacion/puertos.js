@@ -66,6 +66,17 @@ export const PUERTOS = Object.freeze({
   /** Vitrina de productos de la app (editable desde el panel). */
   vitrina: ['listar', 'listarTodo', 'crear', 'actualizar'],
 
+  /**
+   * Catalogo de productos del sistema de gestion (Odoo), solo lectura.
+   * - buscar(texto): hasta 24 productos con foto [{id, titulo, codigo, marca, miniatura}]; sin texto, los mas nuevos.
+   * - imagen(id): {datos: Uint8Array, tipo: 'image/png'|...} o null si no tiene foto.
+   * Si no hay acceso (clave vencida o sin cargar) lanza CatalogoSinAcceso.
+   */
+  catalogo: ['buscar', 'imagen'],
+
+  /** Archivos publicos (fotos de la vitrina). subirImagen({nombre, datos, tipo}) devuelve la direccion publica. */
+  archivos: ['subirImagen'],
+
   /** Encuesta despues de la primera compra. responder: guarda una vez y regala puntos; null si ya respondio. */
   encuesta: ['preguntas', 'todasLasPreguntas', 'crearPregunta', 'actualizarPregunta', 'responder', 'respuestas'],
 
@@ -114,3 +125,4 @@ export class FacturaYaUsada extends Error { constructor() { super('Factura ya us
 export class LimiteDiario extends Error { constructor() { super('Limite diario'); this.name = 'LimiteDiario'; } }
 export class SaldoInsuficiente extends Error { constructor() { super('Saldo insuficiente'); this.name = 'SaldoInsuficiente'; } }
 export class NumeroOcupado extends Error { constructor() { super('Numero ocupado'); this.name = 'NumeroOcupado'; } }
+export class CatalogoSinAcceso extends Error { constructor(motivo = 'clave') { super('Catalogo sin acceso'); this.name = 'CatalogoSinAcceso'; this.motivo = motivo; } }

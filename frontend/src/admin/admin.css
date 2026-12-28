@@ -181,3 +181,16 @@ fieldset.ad-caja .ad-nota{grid-column:1/-1;margin:0}
 .ad-dias div{flex:1;max-width:28px;height:100%;display:flex;align-items:flex-end}
 .ad-dias i{display:block;width:100%;background:var(--or);border-radius:3px 3px 0 0;min-height:2px}
 .ad-dias-ej{display:flex;justify-content:space-between;font-size:12px;color:var(--mt);margin:4px 2px 0}
+/* vitrina: buscador de Odoo */
+.ad-cat .ad-buscar{margin-bottom:10px}
+.ad-cat .ad-nota{margin:0 0 8px}
+.ad-catg{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:10px;max-height:330px;overflow-y:auto;padding:2px}
+.ad-catg button{display:flex;flex-direction:column;gap:4px;text-align:left;background:var(--sf);border:1.5px solid var(--ln);border-radius:10px;padding:6px;cursor:pointer;color:inherit;font:inherit}
+.ad-catg button:hover{border-color:var(--mt)}
+.ad-catg button.on{border-color:var(--or);box-shadow:0 0 0 2px color-mix(in srgb,var(--or) 25%,transparent)}
+.ad-catg b{font-size:12.5px;line-height:1.25;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ad-catg small{font-size:11.5px}
+.ad-velegido{display:grid;grid-template-columns:140px 1fr;gap:16px;align-items:start}
+.ad-vprev.vacio{display:grid;place-items:center;width:140px;height:140px;color:var(--mt);font-size:13px}
+@media (max-width:560px){.ad-velegido{grid-template-columns:1fr}}
+.ad-form>.ad-seg{justify-self:start}

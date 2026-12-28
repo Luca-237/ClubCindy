@@ -12,13 +12,14 @@ import {
 import { validarNotificacion } from '../dominio/notificaciones.js';
 import { validarCampana, validarVitrina, validarPregunta } from '../dominio/retencion.js';
 import { crearAvisador } from './avisos.js';
+import { CatalogoSinAcceso } from './puertos.js';
 
 const noEncontrado = que => new ErrorDominio(CODIGOS.NO_ENCONTRADO, `No existe ${que}.`);
 const conflicto = mensaje => new ErrorDominio(CODIGOS.CONFLICTO, mensaje);
 const sinClave = ({ claveHash, ...a }) => a; // eslint-disable-line no-unused-vars
 
 export function crearCasosAdmin({ admin, sorteos, clientes, cuentas, consultas, reglas, notificaciones, suscripciones, push,
-  campanas, vitrina, encuesta, metricas, credenciales, reloj, azar }) {
+  campanas, vitrina, encuesta, metricas, catalogo, archivos, credenciales, reloj, azar }) {
   const avisar = crearAvisador({ notificaciones, suscripciones, push, reloj });
   const azarFn = () => azar.siguiente();
   const leerReglas = async () => crearReglas(await reglas.obtener());
@@ -32,6 +33,26 @@ export function crearCasosAdmin({ admin, sorteos, clientes, cuentas, consultas, 
     const c = await clientes.porId(id);
     if (!c) throw noEncontrado('ese cliente');
     return c;
+  }
+  // Catalogo de Odoo: si no hay acceso, un mensaje claro para el administrador en vez de un error generico.
+  const SIN_ACCESO = {
+    'sin-clave': 'Falta conectar Odoo: cargá la clave con deploy\\subir-funcion.ps1 -ClaveOdoo.',
+    clave: 'Odoo no aceptó la clave (puede haber vencido). Generá una nueva y cargala con deploy\\subir-funcion.ps1 -ClaveOdoo.'
+  };
+  async function deCatalogo(promesa) {
+    try { return await promesa; } catch (e) {
+      if (e instanceof CatalogoSinAcceso) throw new ErrorDominio(CODIGOS.CATALOGO_SIN_ACCESO, SIN_ACCESO[e.motivo] ?? SIN_ACCESO.clave);
+      throw e;
+    }
+  }
+  const EXTENSION = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg' };
+  /** Copia la foto del producto de Odoo a los archivos publicos y devuelve su direccion. */
+  async function fotoDeCatalogo(catalogoId) {
+    const id = Number(catalogoId);
+    if (!Number.isInteger(id) || id <= 0) throw new ErrorDominio(CODIGOS.DATOS_INVALIDOS, 'Elegí un producto del catálogo.', { campo: 'catalogoId' });
+    const img = await deCatalogo(catalogo.imagen(id));
+    if (!img || !EXTENSION[img.tipo]) throw new ErrorDominio(CODIGOS.DATOS_INVALIDOS, 'Ese producto de Odoo no tiene una foto que se pueda usar.', { campo: 'catalogoId' });
+    return archivos.subirImagen({ nombre: `odoo-${id}-${reloj.ahora().getTime()}.${EXTENSION[img.tipo]}`, datos: img.datos, tipo: img.tipo });
   }
   const anotar = (a, accion, detalle = {}, clienteId = null) =>
     admin.registrarAccion({ adminId: a.id, accion, clienteId, detalle, ahora: reloj.ahora() });
@@ -314,19 +335,30 @@ export function crearCasosAdmin({ admin, sorteos, clientes, cuentas, consultas, 
     // ---- Vitrina ----
 
     async listarVitrina(adminId) { await adminActivo(adminId); return vitrina.listarTodo(); },
-    async crearVitrina(adminId, datos) {
+    /** Busca en Odoo para agregar a la vitrina. Sin texto devuelve los productos mas nuevos. */
+    async buscarCatalogo(adminId, texto) {
+      await adminActivo(adminId);
+      return deCatalogo(catalogo.buscar(String(texto ?? '').trim().slice(0, 60)));
+    },
+    /** Con catalogoId (producto de Odoo) la foto se copia de Odoo; si no, va el link de "foto". */
+    async crearVitrina(adminId, datos = {}) {
       const a = await adminActivo(adminId);
-      const d = validarVitrina(datos, { nuevo: true });
+      const desdeOdoo = datos.catalogoId != null;
+      const d = validarVitrina(datos, { nuevo: true, fotoAparte: desdeOdoo });
+      if (desdeOdoo) d.foto = await fotoDeCatalogo(datos.catalogoId);
       const v = await vitrina.crear({ ...d, orden: d.orden ?? (await vitrina.listarTodo()).length + 1 });
-      await anotar(a, 'crear_vitrina', { id: v.id, titulo: v.titulo });
+      await anotar(a, 'crear_vitrina', { id: v.id, titulo: v.titulo, ...(desdeOdoo ? { odoo: Number(datos.catalogoId) } : {}) });
       return v;
     },
-    async actualizarVitrina(adminId, id, datos) {
+    async actualizarVitrina(adminId, id, datos = {}) {
       const a = await adminActivo(adminId);
-      const cambios = validarVitrina(datos);
+      const desdeOdoo = datos.catalogoId != null;
+      const cambios = validarVitrina(datos, { fotoAparte: desdeOdoo });
+      if (!(await vitrina.listarTodo()).some(x => x.id === Number(id))) throw noEncontrado('ese producto');
+      if (desdeOdoo) cambios.foto = await fotoDeCatalogo(datos.catalogoId);
       const v = await vitrina.actualizar(Number(id), cambios);
       if (!v) throw noEncontrado('ese producto');
-      await anotar(a, 'editar_vitrina', { id: v.id, titulo: v.titulo, ...('activo' in cambios ? { activo: cambios.activo } : {}) });
+      await anotar(a, 'editar_vitrina', { id: v.id, titulo: v.titulo, ...('activo' in cambios ? { activo: cambios.activo } : {}), ...(desdeOdoo ? { odoo: Number(datos.catalogoId) } : {}) });
       return v;
     },
 

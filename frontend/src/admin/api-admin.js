@@ -85,6 +85,7 @@ export function crearApiAdmin({ base, alVencer }) {
     crearCampana: d => pedir('POST', '/campanas', d),
     actualizarCampana: (c, d) => pedir('PATCH', '/campanas/' + c, d),
     listarVitrina: () => pedir('GET', '/vitrina'),
+    buscarCatalogo: texto => pedir('GET', '/catalogo?q=' + encodeURIComponent(texto)),
     crearVitrina: d => pedir('POST', '/vitrina', d),
     actualizarVitrina: (v, d) => pedir('PATCH', '/vitrina/' + v, d),
     resultadosEncuesta: () => pedir('GET', '/encuesta'),

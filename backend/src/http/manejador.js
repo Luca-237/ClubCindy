@@ -6,6 +6,7 @@ import { ErrorDominio, ErrorInfraestructura, CODIGOS } from '../dominio/errores.
 
 const ESTADOS = {
   [CODIGOS.DATOS_INVALIDOS]: 400,
+  [CODIGOS.CATALOGO_SIN_ACCESO]: 503,
   [CODIGOS.NO_AUTORIZADO]: 401,
   [CODIGOS.CREDENCIALES_INVALIDAS]: 401,
   [CODIGOS.DEMASIADOS_INTENTOS]: 429,
@@ -162,6 +163,7 @@ export function crearManejador({ casos, casosAdmin, tareas, identidad, identidad
     ['POST', '/admin/campanas', async ({ req, cuerpo }) => json(201, await casosAdmin.crearCampana(await adminDe(req), cuerpo))],
     ['PATCH', /^\/admin\/campanas\/(\d+)$/, async ({ req, p, cuerpo }) => json(200, await casosAdmin.actualizarCampana(await adminDe(req), Number(p[0]), cuerpo))],
     ['GET', '/admin/vitrina', async ({ req }) => json(200, await casosAdmin.listarVitrina(await adminDe(req)))],
+    ['GET', '/admin/catalogo', async ({ req, q }) => json(200, await casosAdmin.buscarCatalogo(await adminDe(req), q.get('q') ?? ''))],
     ['POST', '/admin/vitrina', async ({ req, cuerpo }) => json(201, await casosAdmin.crearVitrina(await adminDe(req), cuerpo))],
     ['PATCH', /^\/admin\/vitrina\/(\d+)$/, async ({ req, p, cuerpo }) => json(200, await casosAdmin.actualizarVitrina(await adminDe(req), Number(p[0]), cuerpo))],
     ['GET', '/admin/encuesta', async ({ req }) => json(200, await casosAdmin.resultadosEncuesta(await adminDe(req)))],

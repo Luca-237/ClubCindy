@@ -327,8 +327,17 @@ export function crearSupabase(sb) {
     }
   };
 
+  // Fotos de la vitrina en Storage (bucket publico "vitrina", migracion 011).
+  const archivos = {
+    async subirImagen({ nombre, datos, tipo }) {
+      const balde = sb.storage.from('vitrina');
+      await q('storage.vitrina', balde.upload(nombre, datos, { contentType: tipo, upsert: true, cacheControl: '31536000' }));
+      return balde.getPublicUrl(nombre).data.publicUrl;
+    }
+  };
+
   return {
-    clientes, cuentas, consultas, sorteos, admin, notificaciones, suscripciones, beneficios, campanas, vitrina, encuesta, metricas,
+    clientes, cuentas, consultas, sorteos, admin, notificaciones, suscripciones, beneficios, campanas, vitrina, encuesta, metricas, archivos,
     premios: {
       async listar() { return (await q('premios', sb.from('premios').select('*').eq('activo', true).order('orden'))).map(aPremio); },
       async porId(id) { return aPremio(await q('premios', sb.from('premios').select('*').eq('id', id).maybeSingle())); }

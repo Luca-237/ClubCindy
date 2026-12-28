@@ -16,6 +16,8 @@ import { crearGestionQr } from './infraestructura/gestion/gestion-qr.js';
 import { crearGestionPendiente } from './infraestructura/gestion/gestion-pendiente.js';
 import { relojSistema, azarSeguro } from './infraestructura/sistema.js';
 import { crearWebPush } from './infraestructura/push/web-push.js';
+import { crearCatalogoOdoo, crearCatalogoPendiente } from './infraestructura/odoo/catalogo-odoo.js';
+import { crearCatalogoDemo } from './infraestructura/odoo/catalogo-demo.js';
 
 export function armar(config, extras = {}) {
   const sb = config.modoDatos === 'supabase'
@@ -28,6 +30,9 @@ export function armar(config, extras = {}) {
     : config.modoGestion === 'qr' ? crearGestionQr()
     : crearGestionPendiente('Manager/Odoo'));
   const reloj = extras.reloj ?? relojSistema;
+  // Catalogo para la vitrina: Odoo si hay clave; sin clave, de ejemplo en desarrollo o "falta conectar" en produccion.
+  const catalogo = extras.catalogo ?? (config.odooApiKey ? crearCatalogoOdoo({ url: config.odooUrl, clave: config.odooApiKey })
+    : config.modoDatos === 'memoria' ? crearCatalogoDemo() : crearCatalogoPendiente());
   const credenciales = extras.credenciales ?? crearCredenciales();
 
   // Solo en desarrollo con datos en memoria: un administrador de prueba (usuario "admin").
@@ -46,6 +51,7 @@ export function armar(config, extras = {}) {
     reglas: datos.reglas, sorteos: datos.sorteos, admin: datos.admin, auditoria: datos.auditoria, gestion,
     notificaciones: datos.notificaciones, suscripciones: datos.suscripciones,
     beneficios: datos.beneficios, campanas: datos.campanas, vitrina: datos.vitrina, encuesta: datos.encuesta, metricas: datos.metricas,
+    catalogo, archivos: datos.archivos,
     push: extras.push ?? crearWebPush({ publica: config.vapidPublica, privada: config.vapidPrivada, contacto: config.vapidContacto, reloj }),
     credenciales,
     reloj, azar: extras.azar ?? azarSeguro

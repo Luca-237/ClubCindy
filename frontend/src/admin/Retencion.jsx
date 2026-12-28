@@ -1,5 +1,5 @@
 // Secciones del panel para que los clientes vuelvan: campañas de puntos, vitrina, encuesta y metricas.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Icono, Cabecera, Falla, Vacio, Cargando, Estado, Dialogo, useCarga, useAccion, numero, fechaHoraCorta } from './comunes.jsx';
 import { pesos } from '../nucleo/formato.js';
 
@@ -90,34 +90,85 @@ export function Vitrina({ api }) {
   </>;
 }
 
+/** Odoo guarda muchos nombres en MAYUSCULAS: se pasan a "Mochila clio" (frase) o "Travel Blue" (palabras). */
+const sinMayusculas = (t, modo) => {
+  if (!t || t !== t.toUpperCase()) return t;
+  const m = t.toLowerCase();
+  return modo === 'palabras' ? m.replace(/(^|\s)\S/g, c => c.toUpperCase()) : m.charAt(0).toUpperCase() + m.slice(1);
+};
+
+/** Buscador de productos de Odoo: sin texto muestra los mas nuevos; al elegir uno se completa el formulario. */
+function BuscarOdoo({ api, elegido, alElegir }) {
+  const [texto, setTexto] = useState('');
+  const [lista, setLista] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let vigente = true;
+    const t = setTimeout(async () => {
+      try { const r = await api.buscarCatalogo(texto.trim()); if (vigente) { setLista(r); setError(''); } }
+      catch (e) { if (vigente) { setLista([]); setError(e.message); } }
+    }, texto ? 350 : 0);
+    return () => { vigente = false; clearTimeout(t); };
+  }, [api, texto]);
+  return <div className="ad-cat">
+    <label className="ad-buscar"><Icono n="search" /><input type="search" value={texto} onChange={e => setTexto(e.target.value)}
+      placeholder="Buscá en Odoo por nombre o código" aria-label="Buscar productos en Odoo" autoFocus /></label>
+    <Falla texto={error} />
+    {!lista ? <Cargando /> : !lista.length ? (!error && <Vacio texto="No hay productos con foto para esa búsqueda." />) : <>
+      <p className="ad-nota">{texto.trim() ? `${lista.length === 24 ? 'Primeros 24' : lista.length} resultados` : 'Los últimos productos cargados en Odoo'}</p>
+      <div className="ad-catg" role="listbox" aria-label="Productos de Odoo">{lista.map(p => (
+        <button type="button" role="option" key={p.id} aria-selected={elegido === p.id} className={elegido === p.id ? 'on' : ''} onClick={() => alElegir(p)}>
+          <span className="ad-vf"><img src={p.miniatura} alt="" /></span>
+          <b>{p.titulo}</b><small className="ad-gris">{[p.codigo, p.marca].filter(Boolean).join(' · ') || 'Sin código'}</small>
+        </button>))}</div>
+    </>}
+  </div>;
+}
+
 function FormVitrina({ api, item, alCerrar, alGuardar }) {
   const nuevo = !item.id;
   const [d, setD] = useState({ titulo: item.titulo ?? '', foto: item.foto ?? '', marca: item.marca ?? '', orden: item.orden ?? '', nuevo: item.nuevo ?? false });
+  const [odoo, setOdoo] = useState(null);           // producto elegido en Odoo: { id, titulo, miniatura, ... }
+  const [modo, setModo] = useState(nuevo ? 'odoo' : 'ver'); // odoo | link | ver (editar sin cambiar la foto)
   const { ocupado, error, correr } = useAccion();
   const campo = k => ({ value: d[k], onChange: e => setD({ ...d, [k]: e.target.value }) });
+  const elegir = p => { setOdoo(p); setD(x => ({ ...x, titulo: sinMayusculas(p.titulo, 'frase').slice(0, 80), marca: sinMayusculas(p.marca ?? '', 'palabras').slice(0, 40) })); };
   const guardar = e => {
     e.preventDefault();
     correr(async () => {
-      const datos = { titulo: d.titulo, foto: d.foto.trim(), marca: d.marca.trim() || null, nuevo: d.nuevo };
+      const datos = { titulo: d.titulo, marca: d.marca.trim() || null, nuevo: d.nuevo };
       if (String(d.orden).trim() !== '') datos.orden = Number(d.orden);
+      if (modo === 'odoo') { if (!odoo) throw new Error('Elegí un producto de la lista.'); datos.catalogoId = odoo.id; }
+      else if (modo === 'link' || nuevo) datos.foto = d.foto.trim();
       if (nuevo) await api.crearVitrina(datos); else await api.actualizarVitrina(item.id, datos);
       await alGuardar();
     });
   };
+  const foto = modo === 'odoo' ? odoo?.miniatura : modo === 'link' ? (d.foto.startsWith('https://') ? d.foto : '') : item.foto;
   return (
-    <Dialogo titulo={nuevo ? 'Agregar a la vitrina' : 'Editar producto'} alCerrar={alCerrar}>
+    <Dialogo titulo={nuevo ? 'Agregar a la vitrina' : 'Editar producto'} alCerrar={alCerrar} ancho={modo === 'odoo' ? 760 : 460}>
       <form className="ad-form" onSubmit={guardar}>
-        <label>Título<input {...campo('titulo')} maxLength={80} required autoFocus placeholder="Ej. Mochila Clio Bagcherry" /></label>
-        <label>Foto (link https)<input {...campo('foto')} type="url" maxLength={500} required placeholder="https://..." /></label>
-        {d.foto.startsWith('https://') && <img className="ad-vprev" src={d.foto} alt="Vista previa" referrerPolicy="no-referrer" />}
-        <div className="ad-fila">
-          <label>Marca<input {...campo('marca')} maxLength={40} placeholder="Opcional" /></label>
-          <label>Orden<input {...campo('orden')} type="number" step="1" placeholder="Al final" /></label>
+        <div className="ad-seg" role="tablist" aria-label="De dónde sale la foto">
+          {!nuevo && <button type="button" className={modo === 'ver' ? 'on' : ''} onClick={() => setModo('ver')}>Foto actual</button>}
+          <button type="button" className={modo === 'odoo' ? 'on' : ''} onClick={() => setModo('odoo')}>{nuevo ? 'Desde Odoo' : 'Cambiar desde Odoo'}</button>
+          <button type="button" className={modo === 'link' ? 'on' : ''} onClick={() => setModo('link')}>Pegar un link</button>
         </div>
-        <label className="ad-check"><input type="checkbox" checked={d.nuevo} onChange={e => setD({ ...d, nuevo: e.target.checked })} />Marcar como Nuevo</label>
-        <p className="ad-nota">Sin precios: solo título y foto. Podés copiar el link de la imagen desde la tienda online.</p>
+        {modo === 'odoo' && <BuscarOdoo api={api} elegido={odoo?.id} alElegir={elegir} />}
+        {modo === 'link' && <label>Foto (link https)<input {...campo('foto')} type="url" maxLength={500} required placeholder="https://..." /></label>}
+        <div className="ad-velegido">
+          {foto ? <img className="ad-vprev" src={foto} alt="Vista previa" referrerPolicy="no-referrer" /> : <span className="ad-vprev vacio">Sin foto</span>}
+          <div className="ad-form">
+            <label>Título<input {...campo('titulo')} maxLength={80} required placeholder="Ej. Mochila Clio Bagcherry" /></label>
+            <div className="ad-fila">
+              <label>Marca<input {...campo('marca')} maxLength={40} placeholder="Opcional" /></label>
+              <label>Orden<input {...campo('orden')} type="number" step="1" placeholder="Al final" /></label>
+            </div>
+            <label className="ad-check"><input type="checkbox" checked={d.nuevo} onChange={e => setD({ ...d, nuevo: e.target.checked })} />Marcar como Nuevo</label>
+          </div>
+        </div>
+        <p className="ad-nota">{modo === 'odoo' ? 'La foto se copia de Odoo al guardar. Podés cambiar el título antes de guardarlo. Sin precios.' : 'Sin precios: solo título y foto.'}</p>
         <Falla texto={error} />
-        <div className="ad-pie"><button type="button" className="ad-btn sec" onClick={alCerrar}>Cancelar</button><button className="ad-btn" disabled={ocupado}>Guardar</button></div>
+        <div className="ad-pie"><button type="button" className="ad-btn sec" onClick={alCerrar}>Cancelar</button><button className="ad-btn" disabled={ocupado}>{ocupado ? 'Guardando...' : 'Guardar'}</button></div>
       </form>
     </Dialogo>
   );

@@ -35,13 +35,13 @@ export function multiplicadorDelDia(campanas, dia) {
   return campanas.filter(c => c.activa && c.desde <= dia && dia <= c.hasta).reduce((m, c) => Math.max(m, c.multiplicador), 1);
 }
 
-export function validarVitrina(datos = {}, { nuevo = false } = {}) {
+export function validarVitrina(datos = {}, { nuevo = false, fotoAparte = false } = {}) {
   const out = {};
   if (nuevo || 'titulo' in datos) {
     out.titulo = texto(datos.titulo, 80);
     if (!out.titulo) throw invalido('titulo', 'Completá el título del producto.');
   }
-  if (nuevo || 'foto' in datos) out.foto = urlImagen(datos.foto, 'foto', { obligatoria: true });
+  if (!fotoAparte && (nuevo || 'foto' in datos)) out.foto = urlImagen(datos.foto, 'foto', { obligatoria: true });
   if ('marca' in datos) out.marca = texto(datos.marca, 40) || null;
   if ('nuevo' in datos) out.nuevo = datos.nuevo === true;
   if ('activo' in datos) out.activo = datos.activo === true;
