@@ -526,3 +526,8 @@ body{background:light-dark(#d9d9d9,#000)}
 .ad-sk{padding:8px 0}
 .ad-sk>div{padding:14px 0}
 .ad-sk>div+div{border-top:1px solid light-dark(#ececec,#2a2a2a)}
+
+/* Aviso del boton atras en el inicio ("Tocá atrás de nuevo para salir") */
+.salir{position:fixed;z-index:70;left:50%;bottom:calc(118px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:calc(100% - 32px);padding:10px 16px;border-radius:999px;background:light-dark(#1f1f1f,#f2f2f2);color:light-dark(#fff,#111);font:500 13px/18px Inter,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25);white-space:nowrap;pointer-events:none}
+@media (prefers-reduced-motion:no-preference){.salir{animation:salirEntra .2s ease-out}}
+@keyframes salirEntra{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}

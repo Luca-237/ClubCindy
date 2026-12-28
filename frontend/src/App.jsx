@@ -4,6 +4,7 @@ import { Instalar } from './componentes/Instalar.jsx';
 import { Carril, Largo, Navegacion } from './componentes/Carril.jsx';
 import { Hoja, Icono } from './componentes/basicos.jsx';
 import { useTema, useMedia } from './componentes/tema.js';
+import { useBotonAtras } from './componentes/atras.js';
 import { Acceso } from './pantallas/Registro.jsx';
 import { Inicio, FilasMovimientos } from './pantallas/Inicio.jsx';
 import { Premios, CodigoCanje } from './pantallas/Premios.jsx';
@@ -129,6 +130,19 @@ export function App({ club, identidad, modoDev }) {
   const cerrarSesion = () => accion(salir);
   const darseDeBaja = () => accion(async () => { await club.darseDeBaja(); await salir(); });
 
+  // Boton atras del celular: cierra lo que este abierto, si no vuelve al inicio, y en el inicio
+  // pide tocarlo dos veces para salir de la app.
+  const saliendo = useBotonAtras(listo && !escritorio, () => {
+    if (camara) { setCamara(false); return true; }
+    if (hoja) { cerrarHoja(); return true; }
+    if (ganado) { cerrarPremio(); return true; }
+    if (encuesta) { cerrarEncuesta(); return true; }
+    if (bandeja) { setBandeja(false); return true; }
+    if (perfil) { setPerfil(false); return true; }
+    if (pagina !== 'inicio') { ir('inicio'); return true; }
+    return false;
+  });
+
   if (estado === 'cargando') return <Esqueleto />;
   if (estado === 'error') return <div className="app"><div className="cargando"><div style={{ textAlign: 'center', padding: 24 }}><p>{aviso}</p><button className="b1" type="button" onClick={() => { setEstado('cargando'); cargar(); }}>Reintentar</button></div></div></div>;
   const entrar = async () => { setEstado('cargando'); await cargar(); };
@@ -208,6 +222,8 @@ export function App({ club, identidad, modoDev }) {
 
       <PremioGanado premio={ganado} alCerrar={cerrarPremio} />
       <Encuesta abierta={encuesta} club={club} alCerrar={cerrarEncuesta} alResponder={res => setR(x => ({ ...x, saldo: res.saldo, encuestaPendiente: false, encuestaDisponible: false }))} />
+
+      {saliendo && <div className="salir" role="status">Tocá atrás de nuevo para salir</div>}
 
       <BandejaAvisos abierta={bandeja} club={club} avisos={avisos} alCerrar={() => setBandeja(false)} alLeer={alLeerAvisos} />
 
